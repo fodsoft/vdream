@@ -1,0 +1,24 @@
+// Icon of vdream.exe: the picture in Explorer, the taskbar and the title bar.
+IDI_VDREAM ICON "@VDREAM_ICON_DESKTOP@"
+
+1 VERSIONINFO
+FILEVERSION @VDREAM_VERSION_RC@
+PRODUCTVERSION @VDREAM_VERSION_RC@
+BEGIN
+	BLOCK "StringFileInfo"
+	BEGIN
+		BLOCK "040904B0"
+		BEGIN
+			VALUE "CompanyName", "FODSOFT"
+			VALUE "FileDescription", "V.Dream - VTech V.Smile family emulator"
+			VALUE "FileVersion", "@VDREAM_VERSION@"
+			VALUE "ProductName", "V.Dream"
+			VALUE "ProductVersion", "@VDREAM_VERSION@"
+			VALUE "OriginalFilename", "vdream.exe"
+		END
+	END
+	BLOCK "VarFileInfo"
+	BEGIN
+		VALUE "Translation", 0x0409, 1200
+	END
+END

@@ -1,0 +1,274 @@
+name: build
+
+# Every push and pull request builds and tests everything. Pushing a tag like v2.0.0
+# also publishes a GitHub release with:
+#   vdream-2.0.0-windows.exe          the Windows installer
+#   vdream-2.0.0-linux-x64.AppImage   the Linux build
+#   vdream-2.0.0-android.apk          the Android package
+# The Android App Bundle (.aab) is kept as a workflow artifact, not a release asset.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  QT_VERSION: 6.8.1
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        name: Version from CMakeLists.txt
+        run: |
+          version=$(sed -n 's/^project(VDream VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* && "${GITHUB_REF#refs/tags/v}" != "$version" ]]; then
+            echo "::error::The tag ${GITHUB_REF#refs/tags/} does not match the version in CMakeLists.txt ($version)"
+            exit 1
+          fi
+
+  linux:
+    needs: version
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libfuse2 libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev \
+            libxfixes-dev libxss-dev libgl-dev libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            libvulkan-dev glslang-tools libpulse-dev libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcb-xkb1
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: qtmultimedia
+          cache: true
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVDREAM_BUILD_GUI=ON
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+      - name: AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          mkdir -p tools-bin
+          base=https://github.com/linuxdeploy
+          curl -fsSL -o tools-bin/linuxdeploy-x86_64.AppImage "$base/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
+          curl -fsSL -o tools-bin/linuxdeploy-plugin-qt-x86_64.AppImage "$base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage"
+          chmod +x tools-bin/*.AppImage
+          ln -sf linuxdeploy-x86_64.AppImage tools-bin/linuxdeploy
+          LINUXDEPLOY_DIR=$PWD/tools-bin installer/linux/appimage/build-appimage.sh build ${{ needs.version.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-linux-x64
+          path: vdream-*-linux-x64.AppImage
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            qt_arch: win64_msvc2022_64
+            cmake_arch: x64
+          # Qt 6 has no 32-bit Windows build: x86 ships the core (vdcore) only, see windows-x86.
+          - arch: arm64
+            qt_arch: win64_msvc2022_arm64_cross_compiled
+            cmake_arch: ARM64
+            experimental: true
+    continue-on-error: ${{ matrix.experimental == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: ${{ matrix.qt_arch }}
+          modules: qtmultimedia
+          cache: true
+      - run: cmake -S . -B build -A ${{ matrix.cmake_arch }} -DVDREAM_BUILD_GUI=ON
+      - run: cmake --build build --config Release
+      - if: matrix.arch == 'x64'
+        run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-win-${{ matrix.arch }}
+          path: build/bin
+          if-no-files-found: error
+
+  windows-x86:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -A Win32 -DVDREAM_BUILD_GUI=OFF
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-core-win-x86
+          path: |
+            build/bin/vdcore.exe
+            build/bin/vdream.dll
+
+  windows-installer:
+    needs: [version, windows]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: vdream-win-x64
+          path: installer/win/vdream-win-x64
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: vdream-win-arm64
+          path: installer/win/vdream-win-arm64
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build the installer
+        shell: pwsh
+        working-directory: installer/win
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ needs.version.outputs.version }}" vdream.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-windows-installer
+          path: installer/win/vdream-*-windows.exe
+          if-no-files-found: error
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 26.1.10909125
+      BUILD_TOOLS: 35.0.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # The runner image already has the Android SDK ($ANDROID_HOME). android-actions/setup-android
+      # asks sdkmanager for a "tools" package that the current command line tools no longer have.
+      - name: SDK packages
+        run: |
+          sdkmanager=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          set +o pipefail
+          yes | "$sdkmanager" --licenses > /dev/null
+          set -o pipefail
+          "$sdkmanager" "platforms;android-35" "build-tools;${BUILD_TOOLS}" "ndk;${NDK_VERSION}"
+          sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Qt for the build machine
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtmultimedia
+          cache: true
+      - name: Remember the host Qt
+        run: echo "QT_HOST_PATH=$QT_ROOT_DIR" >> "$GITHUB_ENV"
+      - name: Qt for Android
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: android
+          arch: android_arm64_v8a
+          modules: qtmultimedia
+          cache: true
+      - name: Configure
+        run: |
+          cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" \
+            -DQT_HOST_PATH="$QT_HOST_PATH" \
+            -DANDROID_SDK_ROOT="$ANDROID_HOME" -DANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK_VERSION" \
+            -DANDROID_ABI=arm64-v8a -DQT_ANDROID_ABIS=arm64-v8a -DANDROID_PLATFORM=android-28 \
+            -DVDREAM_BUILD_TESTS=OFF
+      - name: Build the APK and the AAB
+        run: |
+          cmake --build build-android --target apk
+          cmake --build build-android --target aab
+      - name: Sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          version=${{ needs.version.outputs.version }}
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+            alias=$KEY_ALIAS
+            password=$KEYSTORE_PASSWORD
+          else
+            # No release key configured: sign with a throw-away key so the package still installs.
+            # Such builds cannot update a build signed with another key.
+            alias=vdream
+            password=vdream-ci
+            keytool -genkeypair -keystore release.keystore -alias "$alias" -storepass "$password" -keypass "$password" \
+              -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=V.Dream CI"
+          fi
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          apk=$(find build-android -name '*.apk' -path '*release*' | head -n 1)
+          aab=$(find build-android -name '*.aab' -path '*release*' | head -n 1)
+          [ -n "$apk" ] && [ -n "$aab" ] || { echo "::error::The APK or the AAB was not produced"; exit 1; }
+          "$tools/zipalign" -f -p 4 "$apk" aligned.apk
+          "$tools/apksigner" sign --ks release.keystore --ks-key-alias "$alias" --ks-pass "pass:$password" \
+            --out "vdream-$version-android.apk" aligned.apk
+          jarsigner -keystore release.keystore -storepass "$password" "$aab" "$alias"
+          cp "$aab" "vdream-$version-android.aab"
+          rm -f release.keystore aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-android-apk
+          path: vdream-*-android.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-android-aab
+          path: vdream-*-android.aab
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, linux, windows-installer, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vdream-windows-installer
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: vdream-linux-x64
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: vdream-android-apk
+          path: release
+      - name: Checksums
+        working-directory: release
+        run: sha256sum vdream-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: V.Dream ${{ needs.version.outputs.version }}
+          generate_release_notes: true
+          files: |
+            release/vdream-*
+            release/SHA256SUMS.txt

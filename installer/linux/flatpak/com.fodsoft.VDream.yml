@@ -1,0 +1,46 @@
+app-id: com.fodsoft.VDream
+runtime: org.kde.Platform
+runtime-version: '6.8'
+sdk: org.kde.Sdk
+command: vdream
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=all
+  - --filesystem=xdg-documents
+  - --filesystem=xdg-download
+  - --filesystem=xdg-videos
+modules:
+  - name: sdl3
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSDL_TESTS=OFF
+      - -DSDL_EXAMPLES=OFF
+    sources:
+      - type: git
+        url: https://github.com/libsdl-org/SDL.git
+        tag: release-3.2.0
+
+  - name: vdream
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DVDREAM_FETCH_DEPS=OFF
+      - -DVDREAM_BUILD_TESTS=OFF
+      - -DCMAKE_INSTALL_PREFIX=/app
+    build-commands:
+      - install -Dm755 bin/vdream /app/bin/vdream
+      - install -Dm755 bin/vdcore /app/bin/vdcore
+      - install -Dm755 bin/vdupdater /app/bin/vdupdater
+      - cp -r bin/assets /app/bin/assets
+      - install -Dm644 $FLATPAK_BUILDER_BUILDDIR/installer/linux/vdream.desktop /app/share/applications/com.fodsoft.VDream.desktop
+      - install -Dm644 $FLATPAK_BUILDER_BUILDDIR/installer/linux/vdream.png /app/share/icons/hicolor/256x256/apps/com.fodsoft.VDream.png
+      - install -Dm644 $FLATPAK_BUILDER_BUILDDIR/installer/linux/com.fodsoft.VDream.metainfo.xml /app/share/metainfo/com.fodsoft.VDream.metainfo.xml
+      - sed -i 's/^Icon=.*/Icon=com.fodsoft.VDream/; s/^Exec=.*/Exec=vdream %f/' /app/share/applications/com.fodsoft.VDream.desktop
+    sources:
+      - type: dir
+        path: ../../..
