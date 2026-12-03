@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # Run with: cmake -DCC=<compiler> -DSRC=<generator.c> -DINPUTS=<files the generator reads> -DOUT=<rom> -DWORK=<scratch dir> -P
 # Compiles the generator, runs it and deletes it: no program is left in the build tree.
 get_filename_component(_out_dir "${OUT}" DIRECTORY)

@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "core_settings.h"
+#include "app_paths.h"
 #include <QCoreApplication>
 #include <QDir>
 
@@ -14,7 +18,7 @@ bool s_loaded = false;
 
 QString CoreSettings::IniPath()
 {
-	return (QDir::cleanPath(QCoreApplication::applicationDirPath() + "/vdcore.ini"));
+	return (QDir::cleanPath(AppPaths::DataDir() + "/vdcore.ini"));
 }
 
 void CoreSettings::Load()

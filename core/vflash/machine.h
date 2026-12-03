@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -90,6 +93,8 @@ uint32_t Machine_Read32(Machine* m, uint32_t addr);
 uint8_t Machine_Read8(Machine* m, uint32_t addr);
 void Machine_Write32(Machine* m, uint32_t addr, uint32_t val);
 uint32_t Machine_Translate(Machine* m, uint32_t va);
+const uint8_t* Machine_Ram(Machine* m, uint32_t* size);
+void Machine_RamPoke(Machine* m, uint32_t offset, const void* data, uint32_t length);
 /* Executes exactly one instruction; returns cycles consumed. */
 int Machine_Step(Machine* m);
 /* Breakpoints (max 16). Machine_RunFrame stops at one. */

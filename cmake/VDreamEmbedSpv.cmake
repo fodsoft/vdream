@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # Turns compiled SPIR-V files into one C header (run with cmake -P).
 # Inputs: DIR (holds <name>.spv), NAMES (comma separated), OUT (the header to write).
 string(REPLACE "," ";" _names "${NAMES}")

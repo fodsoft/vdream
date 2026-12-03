@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* CD servo DSP and disc model: see cdsp.h. Command and SENS semantics are
  * from the Sony CXD2545Q data sheet (§1-4 "Description of SENS signals",
  * §2-1 "$4X commands", §4 "Auto sequence"). */

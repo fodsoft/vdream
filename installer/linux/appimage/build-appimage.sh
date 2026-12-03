@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # Builds vdream-<version>-linux-x64.AppImage from a finished Release build.
 #
 #   installer/linux/appimage/build-appimage.sh <build dir> <version>

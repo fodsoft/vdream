@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* vdupdater: the stand-alone face of the updater module.
  *
  *   vdupdater --check              prints the versions; exit code 0 = up to date, 10 = update available, 2 = error
@@ -127,6 +130,7 @@ int main(int argc, char** argv)
 			return 2;
 		}
 		QFile::remove(package);
+		Updater_CleanLeftovers(QCoreApplication::applicationDirPath());
 		if (!value("--restart").isEmpty())
 			QProcess::startDetached(value("--restart"), {});
 		return 0;

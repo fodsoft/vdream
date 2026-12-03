@@ -1,4 +1,9 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "debugger.h"
+#include "platform.h"
+#include "cheats.h"
 #include "log.h"
 #include "sound.h"
 #include "trace.h"
@@ -366,10 +371,113 @@ static void CmdHelp(DebugPrint print, void* user)
 		"  bp <addr> | bpd <addr>     add / delete a breakpoint\n"
 		"  bpl | bpc                  list / clear breakpoints\n"
 		"  trace [<channel|all> on|off]   internal machine diagnostics (silent by default)\n"
+		"  find <type> <cmp> [v] [v2] search the work RAM (type u8 i8 u16 i16 u32 i32 f32; cmp eq ne gt lt between unknown)\n"
+		"  next <cmp> [v] [v2]        narrow the search (cmp also changed same up down upby downby)\n"
+		"  hits [skip]                list the addresses found\n"
+		"  freeze <addr> <type> <v>   hold a value (decimal); cheats | unfreeze <n> | cheatdel <n>\n"
+		"  cheatsave|cheatload <file> keep / bring back the cheat table\n"
 		"  audio                      sound ring statistics\n"
 		"  state save|load <file>     save state\n"
 		"  quit                       leave the debugger and close the emulator\n"
 		"V.Smile: dis/bp use word addresses (CS:PC), mem/poke use byte addresses.\n");
+}
+
+static bool ParseType(const char* text, CheatType* out)
+{
+	for (int t = 0; text && t < CHEAT_TYPE_COUNT; t++)
+	{
+		if (!strcmp(text, Cheat_TypeName((CheatType)t)))
+		{
+			*out = (CheatType)t;
+			return (true);
+		}
+	}
+	return (false);
+}
+
+static bool ParseCompare(const char* text, CheatCompare* out)
+{
+	static const struct
+	{
+		const char* name;
+		CheatCompare compare;
+	} names[] = {{"eq", CHEAT_EQUAL},		  {"ne", CHEAT_NOT_EQUAL},		{"gt", CHEAT_GREATER},
+				 {"lt", CHEAT_LESS},		  {"between", CHEAT_BETWEEN},	{"unknown", CHEAT_UNKNOWN},
+				 {"changed", CHEAT_CHANGED}, {"same", CHEAT_UNCHANGED},	{"up", CHEAT_INCREASED},
+				 {"down", CHEAT_DECREASED},	  {"upby", CHEAT_INCREASED_BY}, {"downby", CHEAT_DECREASED_BY}};
+
+	for (size_t i = 0; text && i < sizeof(names) / sizeof(names[0]); i++)
+	{
+		if (!strcmp(text, names[i].name))
+		{
+			*out = names[i].compare;
+			return (true);
+		}
+	}
+	return (false);
+}
+
+static void CmdScan(DebugPrint print, void* user, bool first, char** tok)
+{
+	CheatType type = Cheat_ScanType();
+	CheatCompare compare;
+	char** args = tok + 1;
+	uint32_t count;
+
+	if (first)
+	{
+		if (!ParseType(args[0], &type))
+		{
+			Say(print, user, "usage: find <u8|i8|u16|i16|u32|i32|f32> <eq|ne|gt|lt|between|unknown> [value] [value2]\n");
+			return;
+		}
+		args++;
+		Cheat_ScanReset();
+	}
+	else if (!Cheat_Scanning())
+	{
+		Say(print, user, "no search yet: start one with find\n");
+		return;
+	}
+	if (!ParseCompare(args[0], &compare))
+	{
+		Say(print, user, "comparison: eq ne gt lt between unknown changed same up down upby downby\n");
+		return;
+	}
+	const double a = args[1] ? strtod(args[1], NULL) : 0, b = args[1] && args[2] ? strtod(args[2], NULL) : 0;
+
+	if (!Cheat_Scan(type, compare, a, b, &count))
+		Say(print, user, "nothing could be scanned (no game with work RAM, or a first scan that compares with the last)\n");
+	else
+		Say(print, user, "%u addresses left\n", count);
+}
+
+static void CmdHits(DebugPrint print, void* user, const char* skipText)
+{
+	CheatHit hits[32];
+	uint32_t skip = 0;
+
+	if (skipText)
+		ParseNumber(skipText, &skip);
+	const uint32_t n = Cheat_Hits(skip, hits, 32);
+
+	for (uint32_t i = 0; i < n; i++)
+		Say(print, user, "%08X  %.9g  (was %.9g)\n", hits[i].address, hits[i].value, hits[i].previous);
+	Say(print, user, "%u of %u shown\n", n, Cheat_ScanCount());
+}
+
+static void CmdCheats(DebugPrint print, void* user)
+{
+	for (int i = 0; i < Cheat_TableCount(); i++)
+	{
+		CheatEntry e;
+		double now = 0;
+
+		Cheat_Entry(i, &e);
+		Cheat_Read(e.address, e.type, &now);
+		Say(print, user, "%2d  %08X  %-3s  now %.9g  %s %.9g  %s\n", i, e.address, Cheat_TypeName(e.type), now,
+			e.frozen ? "held at" : "set   ", e.value, e.name);
+	}
 }
 
 static void CmdRegs(DebugPrint print, void* user)
@@ -512,11 +620,11 @@ static void CmdBp(DebugPrint print, void* user, const char* cmd, const char* a)
 bool Debugger_Execute(const char* line, DebugPrint print, void* user)
 {
 	char buf[256];
-	char* tok[4] = {NULL, NULL, NULL, NULL};
+	char* tok[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
 	int n		 = 0;
 
 	snprintf(buf, sizeof(buf), "%s", line);
-	for (char* p = strtok(buf, " \t\r\n"); p && n < 4; p = strtok(NULL, " \t\r\n"))
+	for (char* p = strtok(buf, " \t\r\n"); p && n < 6; p = strtok(NULL, " \t\r\n"))
 		tok[n++] = p;
 	if (!n)
 		return (true);
@@ -574,6 +682,43 @@ bool Debugger_Execute(const char* line, DebugPrint print, void* user)
 			Debug_WriteByte(a, (uint8_t)v);
 		else
 			Say(print, user, "usage: poke <addr> <byte>\n");
+	}
+	else if (!strcmp(tok[0], "find") || !strcmp(tok[0], "next"))
+		CmdScan(print, user, tok[0][0] == 'f', tok);
+	else if (!strcmp(tok[0], "hits"))
+		CmdHits(print, user, tok[1]);
+	else if (!strcmp(tok[0], "freeze") && tok[1] && tok[2] && tok[3])
+	{
+		uint32_t address;
+		CheatType type;
+
+		if (ParseNumber(tok[1], &address) && ParseType(tok[2], &type) &&
+			Cheat_Add(address, type, strtod(tok[3], NULL), true, tok[4] ? tok[4] : "") >= 0)
+			Cheat_Apply();
+		else
+			Say(print, user, "usage: freeze <addr> <u8|i8|u16|i16|u32|i32|f32> <value> [name]\n");
+	}
+	else if (!strcmp(tok[0], "cheats"))
+		CmdCheats(print, user);
+	else if ((!strcmp(tok[0], "unfreeze") || !strcmp(tok[0], "cheatdel")) && tok[1])
+	{
+		const int index = atoi(tok[1]);
+
+		if (tok[0][1] == 'n')
+			Cheat_SetFrozen(index, false);
+		else
+			Cheat_Remove(index);
+	}
+	else if (!strcmp(tok[0], "cheatsave") && tok[1])
+		Say(print, user, "%s\n", Cheat_SaveTable(tok[1]) ? "saved" : "the file could not be written");
+	else if (!strcmp(tok[0], "cheatload") && tok[1])
+	{
+		const int n = Cheat_LoadTable(tok[1]);
+
+		if (n < 0)
+			Say(print, user, "the file could not be read\n");
+		else
+			Say(print, user, "%d entries added\n", n);
 	}
 	else if (!strcmp(tok[0], "dis") || !strcmp(tok[0], "d"))
 		CmdDis(print, user, tok[1], tok[2]);

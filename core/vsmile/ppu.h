@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef PPU_H
 #	define PPU_H
 #	include "vsmile.h"
@@ -127,4 +130,4 @@ bool PPU_DebugRender(int view, uint32_t param, uint32_t* out, uint32_t cap, uint
 					 char* info, size_t infoSize);
 
 #endif
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

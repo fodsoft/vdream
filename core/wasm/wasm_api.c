@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* Flat C surface of the core for JavaScript (the WebAssembly build). It only
  * wraps core.h with plain integers and pointers, so cwrap / ccall can call it:
  * no struct returns, no callbacks. A page keeps the game file in the module's

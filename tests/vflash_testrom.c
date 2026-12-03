@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* Generates tests/roms/vflash_testrom.bin: a boot image for the V.Flash that
  * spins the V.Dream mascot (assets/models/vritxy.glb) in the middle of the screen
  * for as long as it runs.

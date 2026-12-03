@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 """Turns assets/models/vritxy.glb into tests/vflash_model.h: the triangles of the
 V.Flash test ROM as a graphics-engine vertex record (see core/vflash/ge.c).
 
@@ -229,6 +232,7 @@ def main():
             words += [f16(y) << 16 | f16(x), f16(z), bgr555(color, shade)]
             count += 1
     with open(out, "w") as f:
+        f.write("// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos\n// SPDX-License-Identifier: GPL-3.0+\n\n")
         f.write("/* Made by tools/glb_to_vflash.py from assets/models/vritxy.glb. Do not edit. */\n")
         f.write("#ifndef VFLASH_MODEL_H\n#define VFLASH_MODEL_H\n\n#include <stdint.h>\n\n")
         f.write("#define VFLASH_MODEL_VERTICES %d\n\n" % count)

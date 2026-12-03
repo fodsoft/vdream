@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 if (CMAKE_CROSSCOMPILING)
 	find_program(VDREAM_HOST_CC NAMES cc gcc clang)
 	set(_vd_cc ${VDREAM_HOST_CC})

@@ -1,6 +1,12 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "updater.h"
+#include "app_paths.h"
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -14,6 +20,19 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSysInfo>
+#include <functional>
+
+#ifdef Q_OS_WIN
+#	ifndef NOMINMAX
+#		define NOMINMAX
+#	endif
+#	ifndef WIN32_LEAN_AND_MEAN
+#		define WIN32_LEAN_AND_MEAN
+#	endif
+#	include <windows.h>
+#	include <shellapi.h>
+#	include <string>
+#endif
 
 #ifdef VDREAM_HAVE_ARCHIVE
 #	include <archive.h>
@@ -28,8 +47,31 @@ namespace
 {
 QSettings& Ini()
 {
-	static QSettings s(QDir::cleanPath(QCoreApplication::applicationDirPath() + "/vdream.ini"), QSettings::IniFormat);
+	static QSettings s(QDir::cleanPath(AppPaths::DataDir() + "/vdream.ini"), QSettings::IniFormat);
 	return s;
+}
+
+/* "x64", "arm64" or "x86" when a package name says which processor it is for. */
+QString ArchOf(const QString& name)
+{
+	if (name.contains("arm64") || name.contains("aarch64"))
+		return QStringLiteral("arm64");
+	if (name.contains("x64") || name.contains("x86_64") || name.contains("amd64"))
+		return QStringLiteral("x64");
+	if (name.contains("x86") || name.contains("i386"))
+		return QStringLiteral("x86");
+	return QString();
+}
+
+QString HostArch()
+{
+	const QString arch = QSysInfo::currentCpuArchitecture().toLower();
+
+	if (arch.contains("arm64") || arch.contains("aarch64"))
+		return QStringLiteral("arm64");
+	if (arch.contains("x86_64") || arch.contains("amd64"))
+		return QStringLiteral("x64");
+	return QStringLiteral("x86");
 }
 } // namespace
 
@@ -198,32 +240,52 @@ void Updater::AskRelease(UpdateInfo info)
 					else
 					{
 						const QString keyword = PlatformKeyword();
-						const QString arch   = QSysInfo::currentCpuArchitecture();
-						int best     = -1;
+						int best			  = -1;
+						const bool portable	  = AppPaths::IsPortable();
 
 						for (const QJsonValue& v : release.value("assets").toArray())
 						{
 							const QJsonObject a = v.toObject();
-							const QString name = a.value("name").toString().toLower();
-							int score   = 0;
+							const QString name	= a.value("name").toString().toLower();
+							const QUrl url		= QUrl(a.value("browser_download_url").toString());
+							int score			= 0;
 
+							if (name == "sha256sums.txt")
+							{
+								info.checksumUrl = url;
+								continue;
+							}
 							if (!name.contains(keyword) && !(keyword == "windows" && name.contains("win")))
 								continue;
 							score += 10;
-							if (name.contains(arch.toLower()) || (arch == "x86_64" && name.contains("x64")) ||
-								(arch == "x86_64" && name.contains("amd64")))
-								score += 5;
-							if (name.endsWith(".zip") || name.endsWith(".tar.gz") || name.endsWith(".7z"))
-								score += 3; /* portable packages can be applied without an installer */
-							if (name.endsWith(".exe") || name.endsWith(".msi"))
-								score += 2;
+							/* the processor: a package for another one is worse than none */
+							const QString packageArch = ArchOf(name);
+
+							if (!packageArch.isEmpty())
+								score += packageArch == HostArch() ? 5 : -40;
+							/* an installed copy updates through the installer (it asks for the rights the
+							 * program folder needs); a portable one by unpacking its own kind of package */
+							const bool installer = name.endsWith(".exe") || name.endsWith(".msi") || name.endsWith(".appimage");
+							const bool archive	 = name.endsWith(".zip") || name.endsWith(".tar.gz") || name.endsWith(".7z");
+
+							if (keyword == "windows")
+							{
+								if (portable)
+									score += archive && name.contains("portable") ? 8 : (installer ? 1 : 0);
+								else
+									score += installer ? 8 : -10;
+							}
+							else
+								score += installer ? 3 : (archive ? 2 : 0);
+							if (name.contains("core"))
+								score -= 30; /* the core alone, without the interface */
 							if (name.contains("debug") || name.contains("symbols") || name.endsWith(".sha256"))
 								score -= 20;
 							if (score > best)
 							{
-								best    = score;
+								best		   = score;
 								info.assetName = a.value("name").toString();
-								info.assetUrl  = QUrl(a.value("browser_download_url").toString());
+								info.assetUrl  = url;
 								info.assetSize = static_cast<qint64>(a.value("size").toDouble());
 							}
 						}
@@ -258,7 +320,7 @@ void Updater::Download(const UpdateInfo& info)
 	connect(reply, &QNetworkReply::readyRead, file, [reply, file]() { file->write(reply->readAll()); });
 	connect(reply, &QNetworkReply::downloadProgress, this, &Updater::Progress);
 	connect(reply, &QNetworkReply::finished, this,
-			[this, reply, file, target]()
+			[this, reply, file, target, info = UpdateInfo(info)]()
 			{
 				file->write(reply->readAll());
 				file->close();
@@ -268,9 +330,59 @@ void Updater::Download(const UpdateInfo& info)
 					QFile::remove(target);
 					emit DownloadFinished(false, reply->errorString());
 				}
+				else if (info.checksumUrl.isValid())
+					VerifyDownload(info, target);
 				else
 					emit DownloadFinished(true, target);
 				reply->deleteLater();
+			});
+}
+
+/* The release publishes SHA256SUMS.txt (the format of `sha256sum`): a package that does not match its
+ * line is damaged or not what was published, so it is thrown away instead of installed. A release
+ * without the file, or without a line for this package, is taken as it is (the download is over HTTPS). */
+void Updater::VerifyDownload(const UpdateInfo& info, const QString& file)
+{
+	QNetworkReply* reply = Get(info.checksumUrl);
+
+	connect(reply, &QNetworkReply::finished, this,
+			[this, reply, info, file]()
+			{
+				const QByteArray body = reply->readAll();
+				const bool ok		  = reply->error() == QNetworkReply::NoError;
+				QString expected;
+
+				reply->deleteLater();
+				if (ok)
+					for (const QByteArray& line : body.split('\n'))
+					{
+						const QList<QByteArray> parts = line.simplified().split(' ');
+
+						if (parts.size() >= 2 && QString::fromUtf8(parts.last()).remove('*') == info.assetName)
+							expected = QString::fromLatin1(parts.first()).toLower();
+					}
+				if (expected.isEmpty())
+				{
+					emit DownloadFinished(true, file);
+					return;
+				}
+				QFile package(file);
+				QCryptographicHash hash(QCryptographicHash::Sha256);
+
+				if (!package.open(QIODevice::ReadOnly) || !hash.addData(&package))
+				{
+					emit DownloadFinished(false, tr("The downloaded file could not be checked."));
+					return;
+				}
+				package.close();
+				if (QString::fromLatin1(hash.result().toHex()) != expected)
+				{
+					QFile::remove(file);
+					emit DownloadFinished(false, tr("The download does not match its published checksum (SHA-256) and "
+													"was discarded. Try again."));
+					return;
+				}
+				emit DownloadFinished(true, file);
 			});
 }
 
@@ -292,6 +404,61 @@ bool Updater::LaunchInstaller(const QString& package, bool restartAfter)
 
 /* ---- applying a package ---------------------------------------------------- */
 
+#ifdef Q_OS_WIN
+/* The Inno Setup installer asks for administrator rights (the program lives in Program Files), which a
+ * plain CreateProcess cannot grant: ShellExecute raises the prompt. It is waited for, so the caller knows
+ * when to start the new version. */
+static bool RunInstaller(const QString& package, QString* error, const std::function<void(int percent)>& progress)
+{
+	const std::wstring file	  = QDir::toNativeSeparators(package).toStdWString();
+	const std::wstring params = L"/SILENT /NOCANCEL /SP- /CLOSEAPPLICATIONS";
+	SHELLEXECUTEINFOW info	  = {};
+
+	info.cbSize		  = sizeof(info);
+	info.fMask		  = SEE_MASK_NOCLOSEPROCESS;
+	info.lpVerb		  = L"open";
+	info.lpFile		  = file.c_str();
+	info.lpParameters = params.c_str();
+	info.nShow		  = SW_SHOWNORMAL;
+	if (!ShellExecuteExW(&info) || !info.hProcess)
+	{
+		if (error)
+			*error = QObject::tr("The installer could not be started (was the administrator prompt declined?).");
+		return false;
+	}
+	int percent = 0;
+
+	while (WaitForSingleObject(info.hProcess, 200) == WAIT_TIMEOUT)
+	{
+		/* the installer shows its own progress; this just keeps the window alive and moving */
+		if (progress)
+			progress(percent = qMin(95, percent + 1));
+		QCoreApplication::processEvents();
+	}
+	DWORD code = 1;
+
+	GetExitCodeProcess(info.hProcess, &code);
+	CloseHandle(info.hProcess);
+	if (code != 0)
+	{
+		if (error)
+			*error = QObject::tr("The installer finished with an error (code %1).").arg(code);
+		return false;
+	}
+	if (progress)
+		progress(100);
+	return true;
+}
+#endif
+
+void Updater_CleanLeftovers(const QString& installDir)
+{
+	QDirIterator it(installDir, {QStringLiteral("*.old")}, QDir::Files, QDirIterator::Subdirectories);
+
+	while (it.hasNext())
+		QFile::remove(it.next());
+}
+
 bool Updater_ApplyPackage(const QString& package, const QString& installDir, QString* error,
 						  const std::function<void(int percent)>& progress)
 {
@@ -300,6 +467,10 @@ bool Updater_ApplyPackage(const QString& package, const QString& installDir, QSt
 	if (lower.endsWith(".exe") || lower.endsWith(".msi") || lower.endsWith(".appimage"))
 	{
 		/* An installer does its own replacing. */
+#ifdef Q_OS_WIN
+		if (lower.endsWith(".exe"))
+			return RunInstaller(package, error, progress);
+#endif
 		if (lower.endsWith(".appimage"))
 			QFile::setPermissions(package, QFile::permissions(package) | QFile::ExeOwner);
 		if (!QProcess::startDetached(package, {}))
@@ -309,6 +480,20 @@ bool Updater_ApplyPackage(const QString& package, const QString& installDir, QSt
 			return false;
 		}
 		return true;
+	}
+	/* An installed copy sits in a folder the user cannot write to (Program Files): unpacking would only fail
+	 * half way, so say what to do instead. */
+	{
+		QFile probe(QDir(installDir).filePath(".vdream_update_test"));
+
+		if (!probe.open(QIODevice::WriteOnly))
+		{
+			if (error)
+				*error = QObject::tr("The program folder is write protected. Update with the installer package "
+									 "(vdream-x.y.z-windows.exe) instead of the portable zip.");
+			return false;
+		}
+		probe.remove();
 	}
 #ifdef VDREAM_HAVE_ARCHIVE
 	struct archive* a = archive_read_new();

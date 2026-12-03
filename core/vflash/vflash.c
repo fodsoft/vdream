@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "vflash.h"
 #include "dynarec.h"
 #include "gpu_ge.h"
@@ -391,6 +394,16 @@ uint32_t VFlash_DebugRead32(uint32_t address)
 uint8_t VFlash_DebugRead8(uint32_t address)
 {
 	return (s_machine ? Machine_Read8(s_machine, address) : 0);
+}
+const uint8_t* VFlash_DebugRam(uint32_t* size)
+{
+	*size = 0;
+	return (s_machine ? Machine_Ram(s_machine, size) : NULL);
+}
+void VFlash_DebugRamPoke(uint32_t offset, const void* data, uint32_t length)
+{
+	if (s_machine)
+		Machine_RamPoke(s_machine, offset, data, length);
 }
 uint32_t VFlash_DebugTranslate(uint32_t va)
 {

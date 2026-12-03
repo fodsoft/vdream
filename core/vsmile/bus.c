@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "bus.h"
 
 static Bus_t this;
@@ -113,6 +116,12 @@ void Bus_Update(int32_t cycles)
 	Timers_Update(cycles);
 	Misc_Update(cycles);
 	UART_Update(cycles);
+}
+
+const uint16_t* Bus_RamPtr(uint32_t* words)
+{
+	*words = RAM_SIZE;
+	return (this.ram);
 }
 
 uint16_t Bus_Load(uint32_t addr)
@@ -249,4 +258,4 @@ void Bus_SetRomDecode(uint16_t data)
 {
 	this.romDecodeMode = data;
 }
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

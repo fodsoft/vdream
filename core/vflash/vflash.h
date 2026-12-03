@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef VFLASH_H
 #define VFLASH_H
 
@@ -63,6 +66,9 @@ bool VFlash_DebugIsThumb(void);
 uint32_t VFlash_DebugRead32(uint32_t address);
 uint8_t VFlash_DebugRead8(uint32_t address);
 uint32_t VFlash_DebugTranslate(uint32_t virtualAddress);
+/* Work RAM (physical 0x10000000) for the value search; NULL without a disc. */
+const uint8_t* VFlash_DebugRam(uint32_t* size);
+void VFlash_DebugRamPoke(uint32_t offset, const void* data, uint32_t length);
 void VFlash_DebugWrite32(uint32_t address, uint32_t value);
 int VFlash_DebugStepOneInstruction(void);
 void VFlash_DebugSetBreakpoint(uint32_t address);

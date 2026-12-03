@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
+#include "app_paths.h"
 #include "cover_store.h"
 #include "library_model.h"
 #include <QCoreApplication>
@@ -87,7 +91,7 @@ QString CoverStore::ShapeName(Shape shape)
 
 QString CoverStore::Folder(Shape shape)
 {
-	return QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/covers/") + ShapeName(shape));
+	return QDir::cleanPath(AppPaths::DataDir() + QStringLiteral("/covers/") + ShapeName(shape));
 }
 
 QString CoverStore::GameKey(const GameEntry& game) const

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "spu.h"
 #include "video.h"
 #include "sound.h"
@@ -695,4 +698,4 @@ void SPU_SetEnabledChannels(uint16_t enabled)
 {
 	this.enabledChannels = enabled;
 }
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

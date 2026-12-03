@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "settings_manager.h"
+#include "app_paths.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QCoreApplication>
@@ -6,7 +10,7 @@
 
 static QString IniPath()
 {
-	return (QDir::cleanPath(QCoreApplication::applicationDirPath() + "/vdream.ini"));
+	return (QDir::cleanPath(AppPaths::DataDir() + "/vdream.ini"));
 }
 
 static QString ConsoleKey(Console console)
@@ -27,7 +31,7 @@ SettingsManager& SettingsManager::Instance()
 QStringList SettingsManager::RomFolders(Console console) const
 {
 	const QString key	   = ConsoleKey(console);
-	const QString fallback = QCoreApplication::applicationDirPath() + "/roms/" + key.toLower();
+	const QString fallback = AppPaths::DataDir() + "/roms/" + key.toLower();
 	QStringList folders	   = m_settings.value("Paths/RomFolders." + key).toStringList();
 
 	folders.removeAll(QString());

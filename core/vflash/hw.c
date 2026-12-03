@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* Accurate-mode machine: see hw.h.
  *
  * The V.Flash SoC (LSI ZEVIO 1020) is the chip in the TI-Nspire Classic, so
@@ -3485,6 +3488,22 @@ uint8_t Hw_Read8(void* ctx, uint32_t va)
 	if (p)
 		return *p;
 	return (uint8_t)(MmioRd(hw, pa & ~3u, 8) >> ((pa & 3) * 8));
+}
+
+const uint8_t* Hw_Ram(HW* hw, uint32_t* size)
+{
+	*size = RAM_SIZE;
+	return (hw->ram);
+}
+
+void Hw_RamPoke(HW* hw, uint32_t offset, const void* data, uint32_t length)
+{
+	if (offset >= RAM_SIZE || length > RAM_SIZE - offset)
+		return;
+	hw->touch++;
+	memcpy(hw->ram + offset, data, length);
+	for (uint32_t i = 0; i < length; i += 4)
+		PtStore(hw, RAM_BASE + offset + i);
 }
 
 void Hw_Write32(void* ctx, uint32_t va, uint32_t v)

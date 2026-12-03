@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # ---------------------------------------------------------------------------
 # Emulation core. It has no windowing, audio-device or image-library
 # dependency: frames and samples are handed to whoever embeds it. Only the
@@ -26,6 +29,7 @@ set(VDREAM_CORE_SOURCES
 	media.c
 	discfs.c
 	resources.c
+	cheats.c
 
 	jit/common.c
 	jit/emit_x86.c

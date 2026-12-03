@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # ---------------------------------------------------------------------------
 # V.Dream Qt frontend. Requires VDREAM_BUILD_SHARED_CORE=ON (set by default
 # in the top-level CMakeLists.txt) since this target links vdreamcore as a
@@ -50,6 +53,7 @@ set(VDREAM_GUI_SOURCES
 	src/launch_options.cpp
 	${CMAKE_SOURCE_DIR}/debugger/window/debugger_window.cpp
 	${CMAKE_SOURCE_DIR}/debugger/window/model_view.cpp
+	${CMAKE_SOURCE_DIR}/debugger/window/cheats_view.cpp
 	src/emulation/core_bridge.cpp
 	src/emulation/embedded_game_widget.cpp
 	src/input/touch_controls.cpp
@@ -62,7 +66,7 @@ if (WIN32)
 	target_sources(vdream PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/vdream.rc)
 endif()
 
-target_include_directories(vdream PRIVATE src ${CMAKE_SOURCE_DIR}/debugger/window)
+target_include_directories(vdream PRIVATE src ${CMAKE_SOURCE_DIR}/debugger/window ${CMAKE_SOURCE_DIR}/common)
 target_compile_definitions(vdream PRIVATE VDREAM_VERSION="${VDREAM_VERSION}")
 target_link_libraries(vdream PRIVATE Qt6::Widgets Qt6::Multimedia Qt6::Network vdreamcore vdebugger_objs)
 if (TARGET vdupdater_lib)

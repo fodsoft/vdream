@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # Run at build time by the vdream_package target; see VDreamPackage.cmake.
 string(REPLACE "|" ";" _exes "${EXECUTABLES}")
 string(REPLACE "|" ";" _libs "${LIBRARIES}")
@@ -34,6 +37,11 @@ elseif (QT_PLUGIN_DIR)
 	endforeach()
 endif()
 
+# A build folder is a portable copy: its settings, roms and saves stay beside the program. The Windows
+# installer leaves this file out, so an installed copy keeps them in %APPDATA%\VDream instead.
+file(WRITE "${BIN_DIR}/portable.txt"
+	"This file makes this copy of V.Dream portable: settings, roms, bios and saves stay in this folder.\n"
+	"Delete it to keep them in %APPDATA%\\VDream (Windows) or ~/.local/share/VDream instead.\n")
 file(MAKE_DIRECTORY "${BIN_DIR}/roms" "${BIN_DIR}/bios")
 
 execute_process(COMMAND ${CMAKE_COMMAND}

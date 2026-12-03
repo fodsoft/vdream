@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* Standalone launcher. Everything it has to say goes to the terminal; it
  * never opens a dialog, so it behaves the same from a shell, a script or the
  * Qt frontend that spawns it as an external process. */
@@ -1192,6 +1195,7 @@ int main(int argc, char** argv)
 	App app;
 	char cpu[128];
 	char iniPath[1100];
+	char dataDir[1000];
 	const char* base;
 	int status = 1;
 
@@ -1216,9 +1220,14 @@ int main(int argc, char** argv)
 	app.args	= &args;
 	app.console = args.console;
 
-	/* vdcore.ini lives next to the executable. */
-	base = SDL_GetBasePath();
-	base = base ? base : "";
+	/* vdcore.ini and the rest of the user's files live in the data folder: beside the executable in a
+	 * portable copy, in %APPDATA%\VDream for a Windows installation (Core_ResolveDataDir). */
+	{
+		const char* install = SDL_GetBasePath();
+
+		Core_ResolveDataDir(install ? install : "", dataDir, sizeof(dataDir));
+		base = dataDir;
+	}
 	if (args.iniPath)
 		snprintf(iniPath, sizeof(iniPath), "%s", args.iniPath);
 	else

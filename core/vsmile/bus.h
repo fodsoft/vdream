@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef BUS_H
 #	define BUS_H
 #	include "vsmile.h"
@@ -44,6 +47,8 @@ bool Bus_LoadRom(const char* filePath);
 bool Bus_LoadBios(const char* filePath);
 uint64_t Bus_BiosHash(void);
 void Bus_Update(int32_t cycles);
+/* The work RAM, for the debugger's value search (no side effects, unlike Bus_Load). */
+const uint16_t* Bus_RamPtr(uint32_t* words);
 uint16_t Bus_Load(uint32_t addr);
 const uint16_t* Bus_CodePtr(uint32_t addr, uint32_t* words);
 void Bus_Store(uint32_t addr, uint16_t data);
@@ -55,4 +60,4 @@ uint16_t Bus_GetRomDecode();
 void Bus_SetRomDecode(uint16_t data);
 
 #endif
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #extension GL_EXT_samplerless_texture_functions : require
 
 /* The maths shared by the fragment shaders; the same as k_hlsl_common in gpu_hlsl.h

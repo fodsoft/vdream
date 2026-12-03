@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef VDREAM_DISC_FS_DIALOG_H
 #define VDREAM_DISC_FS_DIALOG_H
 

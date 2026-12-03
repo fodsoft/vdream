@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "ppu.h"
 #include "video.h"
 #include "sound.h"
@@ -582,7 +585,7 @@ void PPU_SetLayerVisibility(uint8_t layer, bool isEnabled)
 {
 	this.layerEnabled[layer] = isEnabled;
 }
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.
 /* ---- debugger views -----------------------------------------------------
  * Pictures of what the PPU has in memory right now, for the debugger's
  * Sprites / Tiles tab. Pixels are ARGB (alpha 0 = transparent), the caller

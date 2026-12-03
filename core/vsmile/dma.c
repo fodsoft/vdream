@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "dma.h"
 
 static DMA_t this;
@@ -71,4 +74,4 @@ void DMA_Write(uint16_t addr, uint16_t data)
 			return;
 	}
 }
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

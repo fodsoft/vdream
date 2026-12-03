@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "alarm.h"
 
 struct Alarm_t* Alarm_Init(int32_t resetValue, AlarmFunc_t callback, int32_t index)
@@ -55,4 +58,4 @@ void Alarm_Stop(struct Alarm_t* this)
 {
 	this->ticksLeft = 0;
 }
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

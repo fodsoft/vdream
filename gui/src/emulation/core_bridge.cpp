@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
+#include "app_paths.h"
 #include "core_bridge.h"
 #include "embedded_game_widget.h"
 #include "settings/game_settings.h"
@@ -35,7 +39,7 @@ bool IsKnownGame(Console console, const QString& path)
 	const QByteArray file = QDir::toNativeSeparators(path).toUtf8();
 	char sha1[41];
 
-	Validate_SetDataDir(QCoreApplication::applicationDirPath().toUtf8().constData());
+	Validate_SetDataDir(AppPaths::DataDir().toUtf8().constData());
 	if (console != CONSOLE_NONE)
 		return Validate_Game(console, file.constData(), sha1) != VALIDATE_UNKNOWN;
 	for (int c = CONSOLE_VSMILE; c < CONSOLE_COUNT; c++)

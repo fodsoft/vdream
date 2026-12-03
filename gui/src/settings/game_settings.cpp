@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "game_settings.h"
+#include "app_paths.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -16,7 +20,7 @@ namespace
 {
 QString BaseDir()
 {
-	return (QCoreApplication::applicationDirPath() + "/");
+	return (AppPaths::DataDir() + "/");
 }
 
 QString Normalized(const QString& romPath)

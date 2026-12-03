@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* Graphics engine command lists: see ge.h.
  *
  * A list is a Run of 32-bit words; the top byte is the opcode. Worked out

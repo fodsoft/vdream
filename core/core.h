@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef CORE_H
 #define CORE_H
 
@@ -263,9 +266,17 @@ extern "C"
 	void Core_SetHomebrew(bool enable);
 	bool Core_GetHomebrew(void);
 
-	/* The folder the program lives in: the known-game lists are compiled in,
-	 * but the V.Flash's memory card and system flash are kept in its saves/. */
+	/* The folder the user's files live in (settings, roms/, bios/, saves/, states/...). The V.Flash's
+	 * memory card and system flash are kept in its saves/, and the boot ROMs are looked for in its bios/. */
 	void Core_SetDataDir(const char* dir);
+	const char* Core_GetDataDir(void);
+	/* Where those files go for a program installed in `installDir`, written to `out` with a trailing
+	 * slash and made if missing:
+	 *   - beside the program when it holds a file named portable.txt (a portable copy);
+	 *   - Windows: %APPDATA%\VDream, so the program itself can sit in Program Files;
+	 *   - elsewhere: beside the program if it can be written to, else ~/.local/share/VDream.
+	 * The Qt frontend (common/app_paths.h) follows the same rule. */
+	void Core_ResolveDataDir(const char* installDir, char* out, size_t size);
 
 	/* SHA-1 of the game that Core_OpenGame accepted ("" if not computed). */
 	const char* Core_GetGameSha1(void);

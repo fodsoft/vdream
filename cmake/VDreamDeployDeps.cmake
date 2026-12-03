@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # Copies the shared libraries the executables need next to them.
 string(REPLACE "|" ";" _exes "${EXECUTABLES}")
 string(REPLACE "|" ";" _libs "${LIBRARIES}")

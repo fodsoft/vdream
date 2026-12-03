@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # ---------------------------------------------------------------------------
 # The updater module: one library (used by the Qt interface) and a stand-alone
 # program, `vdupdater`, built from the same code. Needs Qt Core and Network;
@@ -13,7 +16,7 @@ endif()
 qt_standard_project_setup()
 
 add_library(vdupdater_lib STATIC updater.cpp)
-target_include_directories(vdupdater_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(vdupdater_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common)
 target_compile_definitions(vdupdater_lib PUBLIC VDREAM_VERSION="${VDREAM_VERSION}")
 target_link_libraries(vdupdater_lib PUBLIC Qt6::Core Qt6::Network)
 if (VDREAM_ARCHIVE_INCLUDE)

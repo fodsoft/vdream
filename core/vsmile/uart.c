@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "uart.h"
 
 static UART_t this;
@@ -208,4 +211,4 @@ uint8_t UART_PopRx()
 	this.rxEmpty = (this.rxHead == this.rxTail);
 	return (data);
 }
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

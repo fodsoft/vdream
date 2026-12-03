@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "gpu_ge.h"
 
 #if !defined(VDREAM_VULKAN) || defined(__EMSCRIPTEN__)

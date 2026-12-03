@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # ---------------------------------------------------------------------------
 # The debugger: a module over the core's machines, shared by the terminal
 # launcher (vdcore -debug) and the Qt frontend. It is compiled once as

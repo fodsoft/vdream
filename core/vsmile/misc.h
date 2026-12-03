@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef MISC_H
 #	define MISC_H
 #	include "vsmile.h"
@@ -43,4 +46,4 @@ void Misc_DoADCConversion(int32_t index);
 void Misc_DisableADCPad(uint16_t data);
 
 #endif
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

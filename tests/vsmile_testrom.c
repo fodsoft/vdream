@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* Generates tests/roms/vsmile_testrom.bin: a V.Smile cartridge image that
  * bounces a picture around a black screen.
  *

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef TRACE_H
 #define TRACE_H
 
@@ -28,10 +31,16 @@ extern "C"
 
 #define TRACE_ENABLED(channel) ((g_traceMask & (1u << (channel))) != 0)
 
+#if defined(__GNUC__)
+#	define TRACE_UNLIKELY(x) __builtin_expect((x), 0)
+#else
+#	define TRACE_UNLIKELY(x) (x)
+#endif
+
 #define TRACE(channel, ...)                                                                                            \
 	do                                                                                                                 \
 	{                                                                                                                  \
-		if (__builtin_expect(TRACE_ENABLED(channel), 0))                                                               \
+		if (TRACE_UNLIKELY(TRACE_ENABLED(channel)))                                                               \
 			Trace_Write((channel), __VA_ARGS__);                                                                       \
 	} while (0)
 

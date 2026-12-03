@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # ---------------------------------------------------------------------------
 # After every build the runtime files go next to the executables (Qt, SDL, the
 # compiler runtime and the plugins) so the build folder runs by double click

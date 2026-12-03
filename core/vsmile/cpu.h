@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef CPU_H
 #	define CPU_H
 #	include "vsmile.h"
@@ -152,4 +155,4 @@ CPU_t CPU_GetCpu();
 CPU_t* CPU_GetCpuPtr();
 
 #endif
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

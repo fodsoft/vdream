@@ -1,9 +1,16 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /*
  * V.Dream Qt frontend entry point.
  *
  * On purpose, there is no splash screen / loading bar here: the app
  * opens straight to MainWindow.
  */
+#include "app_paths.h"
+#ifdef VDREAM_HAVE_UPDATER
+#	include "updater.h"
+#endif
 #include <QApplication>
 #include <QProcess>
 #include <QFile>
@@ -64,6 +71,10 @@ int main(int argc, char** argv)
 	QApplication::setApplicationName("V.Dream");
 	QApplication::setOrganizationName("VDream");
 	QApplication::setApplicationVersion(VDREAM_VERSION);
+	AppPaths::EnsureFolders();
+#ifdef VDREAM_HAVE_UPDATER
+	Updater_CleanLeftovers(AppPaths::InstallDir());
+#endif
 
 	QStringList arguments = app.arguments().mid(1);
 #ifdef Q_OS_ANDROID

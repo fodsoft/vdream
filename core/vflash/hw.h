@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #pragma once
 #include <stdint.h>
 #include "arm9.h"
@@ -40,6 +43,10 @@ int Hw_IntroActive(HW* hw);
 
 /* For the debugger: physical address of a virtual one (0 if unmapped). */
 uint32_t Hw_Translate(HW* hw, uint32_t va);
+/* The 16 MB of work RAM (physical 0x10000000), for the debugger's value search. A poke goes in through
+ * the same bookkeeping as a CPU store, so a changed page table is noticed. */
+const uint8_t* Hw_Ram(HW* hw, uint32_t* size);
+void Hw_RamPoke(HW* hw, uint32_t offset, const void* data, uint32_t length);
 
 /* One instruction, with interrupts and timers; returns cycles taken. */
 int Hw_Step(HW* hw);

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef SPU_H
 #	define SPU_H
 #	include "vsmile.h"
@@ -252,4 +255,4 @@ uint16_t SPU_GetChannelIRQ();
 void SPU_SetEnabledChannels(uint16_t enable);
 
 #endif
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

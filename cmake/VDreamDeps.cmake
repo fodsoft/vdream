@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # ---------------------------------------------------------------------------
 # Optional libraries of the core:
 #   libarchive  reads .zip .7z .rar .tar .gz .bz2 .xz .zst ... (core/media.c)
@@ -8,6 +11,12 @@
 # If neither works the core still builds, without that feature.
 # ---------------------------------------------------------------------------
 include(FetchContent)
+
+# CMake 4 refuses projects that still ask for a minimum below 3.5 (libarchive 3.7 does). This lets the
+# downloaded sources configure without editing them.
+if (NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+	set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+endif()
 
 option(VDREAM_ARCHIVE_SUPPORT "Read games from zip/7z/rar/tar... archives (libarchive)" ON)
 option(VDREAM_CHD_SUPPORT     "Read MAME CHD disc images (libchdr)" ON)

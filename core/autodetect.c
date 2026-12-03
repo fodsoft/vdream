@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* Picks the console for a game and recovers when the first guess was wrong. */
 #include "core.h"
 #include "log.h"

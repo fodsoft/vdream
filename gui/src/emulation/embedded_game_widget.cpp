@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
+#include "app_paths.h"
 #include "embedded_game_widget.h"
 #include "theme/blue_style.h"
 #include "theme/theme_manager.h"
@@ -258,7 +262,7 @@ CoreStatus EmbeddedGameWidget::Finish(CoreStatus status, Console console)
 	m_inStartup	 = true;
 	ApplyRewind();
 
-	const QString base = QCoreApplication::applicationDirPath();
+	const QString base = AppPaths::DataDir();
 	m_statesDir		   = CoreSettings::GetString("Paths", "States", base + "/states");
 	m_shotsDir		   = CoreSettings::GetString("Paths", "Screenshots", base + "/screenshots");
 
@@ -308,7 +312,7 @@ static void ConfigureBios()
 CoreStatus EmbeddedGameWidget::StartGame(Console console, const QString& path, bool homebrew)
 {
 	CoreSettings::Load();
-	Core_SetDataDir(QCoreApplication::applicationDirPath().toUtf8().constData());
+	Core_SetDataDir(AppPaths::DataDir().toUtf8().constData());
 	ConfigureBios();
 	m_bootBios = false;
 	m_console  = CONSOLE_NONE;
@@ -332,7 +336,7 @@ CoreStatus EmbeddedGameWidget::StartGame(Console console, const QString& path, b
 CoreStatus EmbeddedGameWidget::StartBootBios(const QString& image)
 {
 	CoreSettings::Load();
-	Core_SetDataDir(QCoreApplication::applicationDirPath().toUtf8().constData());
+	Core_SetDataDir(AppPaths::DataDir().toUtf8().constData());
 	ConfigureBios();
 	m_console = CONSOLE_NONE;
 	BusyPump busy;

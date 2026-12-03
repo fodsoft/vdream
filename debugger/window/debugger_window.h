@@ -1,9 +1,14 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef VDREAM_DEBUGGER_WINDOW_H
 #define VDREAM_DEBUGGER_WINDOW_H
 
 #include <QImage>
 #include <QMainWindow>
 #include <QVector>
+
+#include "model_view.h"
 
 extern "C"
 {
@@ -21,7 +26,7 @@ class QLineEdit;
 class QCheckBox;
 class QComboBox;
 class QTabWidget;
-class ModelView;
+class CheatsView;
 
 /*
  * The Qt face of the debugger module (debugger/). It talks only to
@@ -68,6 +73,9 @@ class DebuggerWindow : public QMainWindow
 	QWidget* Build3DTab();
 	void ShowViewerImage();
 	QWidget* BuildConsoleTab();
+	void TakeSnapshot();
+	void FillDrawList();
+	void ShowSelection(bool refit);
 
 	void RefreshDisassembly();
 	void RefreshRegisters();
@@ -100,6 +108,21 @@ class DebuggerWindow : public QMainWindow
 	QSpinBox *m_memWidth			  = nullptr, *m_memHeight = nullptr;
 	QComboBox* m_memFormat			  = nullptr;
 	QImage m_viewImage;
+
+	/* One draw call of the frozen frame; the list and the viewer both work from these. */
+	struct Draw3D
+	{
+		int index = 0, triangles = 0, texWidth = 0, texHeight = 0, texId = -1;
+		float radius = 0;
+		QVector<ModelView::Triangle> local, world;
+	};
+	QVector<Draw3D> m_snapshot;
+	QVector<QImage> m_snapshotTextures;
+	QVector<int> m_listDraws;
+	QCheckBox* m_live				  = nullptr;
+	QComboBox* m_sizeFilter			  = nullptr;
+	bool m_fillingList				  = false;
+	CheatsView* m_cheats			  = nullptr;
 
 	QCheckBox* m_capture			  = nullptr;
 	QCheckBox *m_worldSpace			  = nullptr, *m_wireframe = nullptr, *m_showTextures = nullptr;

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 # Writes <BIN_DIR>/vdream.sha256 in the format of `sha256sum -c`: the files that
 # must stay as they were built. What the user edits or generates is left out.
 file(GLOB_RECURSE _files RELATIVE "${BIN_DIR}" "${BIN_DIR}/*")

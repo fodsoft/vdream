@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "core.h"
+#include "cheats.h"
 #include "achievements.h"
 #include "media.h"
 #include "validate.h"
@@ -14,7 +18,15 @@
 #include "vsmile/vsmile.h"
 #include "vsmile/ppu.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#	include <direct.h>
+#	define MKDIR(p) _mkdir(p)
+#else
+#	include <sys/stat.h>
+#	define MKDIR(p) mkdir(p, 0755)
+#endif
 
 /* V.Smile is fixed at 320x240; V.Flash picks 320..512 x 240..288 by game. */
 #define VIDEO_MAX_W (512 * 4) /* V.Flash at its largest internal resolution */
@@ -298,6 +310,7 @@ bool Core_LoadRom(const char* path, const char* bios, bool useBios)
 {
 	bool ok;
 
+	Cheat_Clear();
 	s_bootBios = false;
 
 	if (s_console == CONSOLE_NONE || !path)
@@ -351,11 +364,102 @@ bool Core_GetHomebrew(void)
 	return (s_homebrew);
 }
 
+static char s_dataDir[1100];
+
+const char* Core_GetDataDir(void)
+{
+	return (s_dataDir);
+}
+
+static bool PathExists(const char* path)
+{
+	FILE* f = fopen(path, "rb");
+
+	if (f)
+		fclose(f);
+	return (f != NULL);
+}
+
+static bool DirWritable(const char* dir)
+{
+	char probe[1300];
+	FILE* f;
+
+	snprintf(probe, sizeof(probe), "%s/.vdream_write_test", dir);
+	f = fopen(probe, "wb");
+	if (!f)
+		return (false);
+	fclose(f);
+	remove(probe);
+	return (true);
+}
+
+/* mkdir -p, for a path with either slash. */
+static void MakeDirs(const char* path)
+{
+	char tmp[1200];
+
+	snprintf(tmp, sizeof(tmp), "%s", path);
+	for (char* p = tmp + 1; *p; p++)
+	{
+		if (*p != '/' && *p != '\\')
+			continue;
+		*p = 0;
+		MKDIR(tmp);
+		*p = '/';
+	}
+	MKDIR(tmp);
+}
+
+void Core_ResolveDataDir(const char* installDir, char* out, size_t size)
+{
+	char dir[1200], marker[1300];
+	const char* install = installDir ? installDir : "";
+	size_t n			= strlen(install);
+
+	if (!size)
+		return;
+	snprintf(dir, sizeof(dir), "%s", install);
+	while (n > 1 && (dir[n - 1] == '/' || dir[n - 1] == '\\'))
+		dir[--n] = 0;
+	snprintf(marker, sizeof(marker), "%s/portable.txt", dir);
+	if (n == 0)
+		snprintf(dir, sizeof(dir), ".");
+	else if (!PathExists(marker))
+	{
+#ifdef _WIN32
+		const char* appData = getenv("APPDATA");
+
+		if (appData && *appData)
+			snprintf(dir, sizeof(dir), "%s/VDream", appData);
+#elif defined(__APPLE__)
+		const char* home = getenv("HOME");
+
+		if (!DirWritable(dir) && home && *home)
+			snprintf(dir, sizeof(dir), "%s/Library/Application Support/VDream", home);
+#else
+		if (!DirWritable(dir))
+		{
+			const char* xdg	 = getenv("XDG_DATA_HOME");
+			const char* home = getenv("HOME");
+
+			if (xdg && *xdg)
+				snprintf(dir, sizeof(dir), "%s/VDream", xdg);
+			else if (home && *home)
+				snprintf(dir, sizeof(dir), "%s/.local/share/VDream", home);
+		}
+#endif
+	}
+	MakeDirs(dir);
+	snprintf(out, size, "%s/", dir);
+}
+
 void Core_SetDataDir(const char* dir)
 {
 	char saves[1100];
 	size_t n = dir ? strlen(dir) : 0;
 
+	snprintf(s_dataDir, sizeof(s_dataDir), "%s", dir ? dir : "");
 	Validate_SetDataDir(dir);
 	/* the V.Flash's memory card and system flash live in <dir>/saves */
 	if (n && n < sizeof(saves) - 8)
@@ -765,6 +869,7 @@ void Core_RunFrame(void)
 	}
 	else
 		VFlash_RunFrame();
+	Cheat_Apply();
 }
 
 void Core_Reset(void)

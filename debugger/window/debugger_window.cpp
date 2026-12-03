@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "debugger_window.h"
 #include "model_view.h"
+#include "cheats_view.h"
 extern "C"
 {
 #include "core.h"
@@ -36,6 +40,11 @@ extern "C"
 #include <QFileInfo>
 #include <QTextStream>
 #include <QVector>
+#include <QSet>
+#include <QIcon>
+#include <QPixmap>
+#include <QAbstractItemView>
+#include <QVector3D>
 
 DebuggerWindow::DebuggerWindow(QWidget* parent) : QMainWindow(parent)
 {
@@ -52,6 +61,8 @@ DebuggerWindow::DebuggerWindow(QWidget* parent) : QMainWindow(parent)
 	tabs->addTab(BuildBreakpointsTab(), tr("Breakpoints"));
 	tabs->addTab(BuildSpriteViewerTab(), tr("Sprite / Tile Viewer"));
 	tabs->addTab(Build3DTab(), tr("3D Models"));
+	m_cheats = new CheatsView(tabs);
+	tabs->addTab(m_cheats, tr("Cheats"));
 	tabs->addTab(BuildConsoleTab(), tr("Console"));
 	setCentralWidget(tabs);
 
@@ -192,6 +203,7 @@ QWidget* DebuggerWindow::BuildSpriteViewerTab()
 	/* The first two need nothing typed: they follow what the engine draws. */
 	m_flashSource = new QComboBox(page);
 	m_flashSource->addItems({tr("Engine surface (automatic)"), tr("Textures used this frame"), tr("Memory address...")});
+	m_flashSource->setCurrentIndex(1); /* loaded textures first; the framebuffer is one click away */
 	m_flashControls = new QWidget(page);
 	{
 		QHBoxLayout* l = new QHBoxLayout(m_flashControls);
@@ -392,37 +404,70 @@ void DebuggerWindow::RefreshViewer()
 	ShowViewerImage();
 }
 
-/* V.Flash: the geometry the graphics engine drew in the last frame, with OBJ export. */
+/* V.Flash: the geometry the graphics engine drew in the last frame, with OBJ export.
+ *
+ * The engine redraws everything every frame and the order of its draw calls changes from one frame to
+ * the next, so a view that follows the game cannot keep a selection or a camera. The tab therefore works
+ * on a snapshot: "Capture frame" copies the last frame (every draw call, in model and in world space, with
+ * its texture) and everything after that - picking draw calls, turning the model, exporting - works on
+ * that copy and stays still. "Live" retakes it continuously for when you want to watch a scene move. */
 QWidget* DebuggerWindow::Build3DTab()
 {
-	QWidget* page  = new QWidget();
+	QWidget* page		= new QWidget();
 	QVBoxLayout* layout = new QVBoxLayout(page);
-	m_modelPage   = page;
+	m_modelPage			= page;
 
-	m_capture   = new QCheckBox(tr("Capture geometry"), page);
-	m_worldSpace = new QCheckBox(tr("World space (as placed in the scene)"), page);
-	m_wireframe  = new QCheckBox(tr("Wireframe"), page);
+	m_capture	   = new QCheckBox(tr("Capture geometry"), page);
+	m_worldSpace   = new QCheckBox(tr("World space (as placed in the scene)"), page);
+	m_wireframe	   = new QCheckBox(tr("Wireframe"), page);
 	m_showTextures = new QCheckBox(tr("Show textures"), page);
+	m_live		   = new QCheckBox(tr("Live"), page);
+	m_live->setToolTip(tr("Follow the game: the picture is renewed all the time. Picking a draw call turns it off."));
+	m_worldSpace->setToolTip(tr("On, every part sits where the scene puts it (a character shows assembled). Off, each part "
+								"is shown in its own space, centred on its origin."));
 	m_showTextures->setToolTip(tr("Paints each draw call with the texture the game bound for it."));
 	m_capture->setToolTip(tr("Records the triangles of every frame while on. Only V.Flash has a 3D engine."));
+	QPushButton* takeFrame = new QPushButton(tr("Capture frame"), page);
+	QPushButton* fitButton = new QPushButton(tr("Frame all"), page);
 	QPushButton* exportOne = new QPushButton(tr("Export selected as OBJ..."), page);
 	QPushButton* exportAll = new QPushButton(tr("Export whole scene as OBJ..."), page);
 
 	QHBoxLayout* toolbar = new QHBoxLayout();
 	toolbar->addWidget(m_capture);
+	toolbar->addWidget(takeFrame);
+	toolbar->addWidget(m_live);
 	toolbar->addWidget(m_worldSpace);
 	toolbar->addWidget(m_wireframe);
 	toolbar->addWidget(m_showTextures);
+	toolbar->addWidget(fitButton);
 	toolbar->addStretch(1);
-	toolbar->addWidget(exportOne);
-	toolbar->addWidget(exportAll);
 	layout->addLayout(toolbar);
+
+	/* what the list shows: a character is a handful of small textured parts among the big scenery */
+	m_sizeFilter = new QComboBox(page);
+	m_sizeFilter->addItems({tr("All draw calls"), tr("Textured only"), tr("Small objects (characters, items)")});
+	m_sizeFilter->setToolTip(tr("The scenery is made of the biggest draw calls; a character or an item is small and "
+								"textured."));
+	QPushButton* selectAll	   = new QPushButton(tr("Select all"), page);
+	QPushButton* selectTexture = new QPushButton(tr("Select same texture"), page);
+	selectTexture->setToolTip(tr("Picks every draw call that uses the texture of the first one picked: the parts of a "
+								 "character share one."));
+	QHBoxLayout* filterRow = new QHBoxLayout();
+	filterRow->addWidget(new QLabel(tr("Show:"), page));
+	filterRow->addWidget(m_sizeFilter);
+	filterRow->addWidget(selectAll);
+	filterRow->addWidget(selectTexture);
+	filterRow->addStretch(1);
+	filterRow->addWidget(exportOne);
+	filterRow->addWidget(exportAll);
+	layout->addLayout(filterRow);
 
 	m_drawList = new QListWidget(page);
 	m_drawList->setSelectionMode(QAbstractItemView::ExtendedSelection);
-	m_drawList->setMaximumWidth(300);
+	m_drawList->setIconSize(QSize(32, 32));
+	m_drawList->setMaximumWidth(320);
 	m_modelView = new ModelView(page);
-	m_modelInfo = new QLabel(tr("Drag to rotate, wheel to zoom."), page);
+	m_modelInfo = new QLabel(tr("Capture a frame to see its models."), page);
 
 	QHBoxLayout* body = new QHBoxLayout();
 	body->addWidget(m_drawList);
@@ -434,135 +479,257 @@ QWidget* DebuggerWindow::Build3DTab()
 			[this](bool on)
 			{
 				Core_Debug3DEnable(on);
-				m_shownDraws = 0;
+				m_snapshot.clear();
+				m_snapshotTextures.clear();
 				m_drawList->clear();
-				m_modelView->SetTriangles({});
+				m_modelView->SetTriangles({}, true);
 			});
-	connect(m_worldSpace, &QCheckBox::toggled, this, [this]() { Refresh3D(); });
+	connect(takeFrame, &QPushButton::clicked, this,
+			[this]()
+			{
+				m_live->setChecked(false);
+				TakeSnapshot();
+				FillDrawList();
+				ShowSelection(true);
+			});
+	connect(fitButton, &QPushButton::clicked, m_modelView, &ModelView::FitView);
+	connect(m_worldSpace, &QCheckBox::toggled, this, [this]() { ShowSelection(true); });
 	connect(m_wireframe, &QCheckBox::toggled, m_modelView, &ModelView::SetWireframe);
-	connect(m_showTextures, &QCheckBox::toggled, this, [this](bool) { Refresh3D(); });
-	connect(m_drawList, &QListWidget::itemSelectionChanged, this, [this]() { Refresh3D(); });
+	connect(m_showTextures, &QCheckBox::toggled, this, [this](bool) { ShowSelection(false); });
+	connect(m_sizeFilter, qOverload<int>(&QComboBox::currentIndexChanged), this,
+			[this](int)
+			{
+				FillDrawList();
+				ShowSelection(true);
+			});
+	connect(m_drawList, &QListWidget::itemSelectionChanged, this,
+			[this]()
+			{
+				if (m_fillingList)
+					return;
+				m_live->setChecked(false); /* indices mean nothing from one frame to the next */
+				ShowSelection(true);
+			});
+	connect(selectAll, &QPushButton::clicked, m_drawList, &QListWidget::selectAll);
+	connect(selectTexture, &QPushButton::clicked, this,
+			[this]()
+			{
+				const QList<QListWidgetItem*> picked = m_drawList->selectedItems();
+
+				if (picked.isEmpty())
+					return;
+				const int first = m_listDraws.value(m_drawList->row(picked.first()), -1);
+
+				if (first < 0 || m_snapshot.at(first).texId < 0)
+					return;
+				const int texId = m_snapshot.at(first).texId;
+
+				m_fillingList = true;
+				for (int row = 0; row < m_drawList->count(); row++)
+					m_drawList->item(row)->setSelected(m_snapshot.at(m_listDraws.at(row)).texId == texId);
+				m_fillingList = false;
+				ShowSelection(true);
+			});
 	connect(exportOne, &QPushButton::clicked, this, [this]() { OnExportObj(false); });
 	connect(exportAll, &QPushButton::clicked, this, [this]() { OnExportObj(true); });
-	/* both are what one opens this tab for: on from the start */
+	/* what one opens this tab for: textures on, the scene assembled, capturing from the start */
 	m_showTextures->setChecked(true);
+	m_worldSpace->setChecked(true);
 	m_capture->setChecked(true);
 	return (page);
+}
+
+/* Copies the last captured frame: for every draw call both spaces' triangles, and its texture (the same
+ * picture is shared by the draw calls that use it, which is how the parts of a character are recognised). */
+void DebuggerWindow::TakeSnapshot()
+{
+	const uint32_t count = Core_Debug3DDrawCount();
+	QVector<Core3DVertex> buffer(60000);
+	QVector<uint32_t> pixels(256 * 256);
+
+	m_snapshot.clear();
+	m_snapshotTextures.clear();
+	for (uint32_t i = 0; i < count; i++)
+	{
+		Core3DDraw info;
+
+		if (!Core_Debug3DDrawInfo(i, &info))
+			continue;
+		Draw3D draw;
+		/* which way the game's y points on screen depends on the sign of its vertical focal length */
+		const float up = -info.ySign;
+
+		draw.index	   = static_cast<int>(i);
+		draw.texWidth  = static_cast<int>(info.texWidth);
+		draw.texHeight = static_cast<int>(info.texHeight);
+		uint32_t tw = 0, th = 0;
+
+		if (info.texWidth && Core_Debug3DGetTexture(i, pixels.data(), static_cast<uint32_t>(pixels.size()), &tw, &th) &&
+			tw && th)
+		{
+			const QImage image = QImage(reinterpret_cast<const uchar*>(pixels.constData()), static_cast<int>(tw),
+										static_cast<int>(th), static_cast<int>(tw * 4), QImage::Format_RGBA8888)
+									 .convertToFormat(QImage::Format_ARGB32); /* a deep copy: pixels is reused */
+
+			for (int t = 0; t < m_snapshotTextures.size() && draw.texId < 0; t++)
+				if (m_snapshotTextures.at(t) == image)
+					draw.texId = t;
+			if (draw.texId < 0)
+			{
+				m_snapshotTextures.append(image);
+				draw.texId = m_snapshotTextures.size() - 1;
+			}
+		}
+		for (int space = 0; space < 2; space++)
+		{
+			const uint32_t n = Core_Debug3DGetVertices(i, space == 1, buffer.data(), static_cast<uint32_t>(buffer.size()));
+			QVector<ModelView::Triangle>& out = space == 1 ? draw.world : draw.local;
+
+			for (uint32_t v = 0; v + 2 < n; v += 3)
+			{
+				ModelView::Triangle t;
+
+				for (int k = 0; k < 3; k++)
+				{
+					const Core3DVertex& cv = buffer[static_cast<int>(v) + k];
+
+					t.p[k]	   = QVector3D(cv.pos[0], up * cv.pos[1], cv.pos[2]);
+					t.color[k] = qRgb(cv.rgba & 255, (cv.rgba >> 8) & 255, (cv.rgba >> 16) & 255);
+					t.uv[k]	   = QPointF(cv.uv[0], cv.uv[1]);
+				}
+				t.texture = draw.texId;
+				out.append(t);
+			}
+		}
+		draw.triangles = draw.world.size();
+		/* how big the draw call is in the scene: the radius of the box around its world-space triangles */
+		QVector3D lo(1e30f, 1e30f, 1e30f), hi(-1e30f, -1e30f, -1e30f);
+
+		for (const ModelView::Triangle& t : draw.world)
+			for (const QVector3D& p : t.p)
+			{
+				lo = QVector3D(qMin(lo.x(), p.x()), qMin(lo.y(), p.y()), qMin(lo.z(), p.z()));
+				hi = QVector3D(qMax(hi.x(), p.x()), qMax(hi.y(), p.y()), qMax(hi.z(), p.z()));
+			}
+		draw.radius = draw.world.isEmpty() ? 0.0f : (hi - lo).length() * 0.5f;
+		if (draw.triangles)
+			m_snapshot.append(draw);
+	}
+}
+
+/* The list of draw calls under the "Show" filter, each with its texture as the icon. */
+void DebuggerWindow::FillDrawList()
+{
+	float sceneRadius = 0.0f;
+
+	for (const Draw3D& d : m_snapshot)
+		sceneRadius = qMax(sceneRadius, d.radius);
+	m_fillingList = true;
+	m_drawList->clear();
+	m_listDraws.clear();
+	for (int i = 0; i < m_snapshot.size(); i++)
+	{
+		const Draw3D& d = m_snapshot.at(i);
+		const int filter = m_sizeFilter ? m_sizeFilter->currentIndex() : 0;
+
+		if (filter >= 1 && d.texId < 0)
+			continue;
+		if (filter == 2 && d.radius > sceneRadius * 0.35f)
+			continue;
+		QListWidgetItem* item =
+			new QListWidgetItem(tr("#%1  %2 triangles%3")
+									.arg(d.index)
+									.arg(d.triangles)
+									.arg(d.texId >= 0 ? tr(", texture %1x%2 (T%3)").arg(d.texWidth).arg(d.texHeight).arg(d.texId)
+													  : QString()));
+
+		if (d.texId >= 0)
+			item->setIcon(QIcon(QPixmap::fromImage(m_snapshotTextures.at(d.texId).scaled(32, 32, Qt::KeepAspectRatio))));
+		m_drawList->addItem(item);
+		m_listDraws.append(i);
+	}
+	m_fillingList = false;
+}
+
+/* What the viewer shows: the picked draw calls, or all those in the list when none is picked. */
+void DebuggerWindow::ShowSelection(bool refit)
+{
+	QVector<int> chosen;
+
+	for (QListWidgetItem* it : m_drawList->selectedItems())
+		chosen.append(m_listDraws.value(m_drawList->row(it), -1));
+	if (chosen.isEmpty())
+		chosen = m_listDraws;
+	const bool world = m_worldSpace->isChecked();
+	const bool textures = m_showTextures->isChecked();
+	QVector<ModelView::Triangle> tris;
+
+	for (int index : chosen)
+	{
+		if (index < 0 || index >= m_snapshot.size())
+			continue;
+		const Draw3D& d = m_snapshot.at(index);
+
+		for (const ModelView::Triangle& source : (world ? d.world : d.local))
+		{
+			ModelView::Triangle t = source;
+
+			if (!textures)
+				t.texture = -1;
+			tris.append(t);
+		}
+	}
+	m_modelView->SetTextures(m_snapshotTextures);
+	m_modelView->SetTriangles(tris, refit);
+	m_modelInfo->setText(tr("%1 draw calls captured, %2 shown, %3 triangles. Drag to orbit, right-drag to pan, wheel to "
+							"zoom, WASD to fly, F to frame it.")
+							 .arg(m_snapshot.size())
+							 .arg(chosen.size())
+							 .arg(tris.size()));
 }
 
 void DebuggerWindow::Refresh3D()
 {
 	if (!m_capture->isChecked())
 		return;
-	const uint32_t count = Core_Debug3DDrawCount();
-
-	if (count != m_shownDraws)
+	/* the first frame appears by itself; after that the picture only moves when asked to, or in Live mode */
+	if (m_snapshot.isEmpty() || m_live->isChecked())
 	{
-		QSet<int> keep;
+		if (Core_Debug3DDrawCount() == 0)
+			return;
+		const bool first = m_snapshot.isEmpty();
 
-		for (QListWidgetItem* it : m_drawList->selectedItems())
-			keep.insert(m_drawList->row(it));
-		m_drawList->blockSignals(true);
-		m_drawList->clear();
-		for (uint32_t i = 0; i < count; i++)
-		{
-			Core3DDraw d;
-
-			if (!Core_Debug3DDrawInfo(i, &d))
-				continue;
-			m_drawList->addItem(tr("#%1  %2 triangles%3")
-									.arg(i)
-									.arg(d.triangles)
-									.arg(d.texWidth ? tr(", texture %1x%2").arg(d.texWidth).arg(d.texHeight) : QString()));
-			if (keep.contains(static_cast<int>(i)))
-				m_drawList->item(static_cast<int>(i))->setSelected(true);
-		}
-		m_drawList->blockSignals(false);
-		m_shownDraws = count;
+		TakeSnapshot();
+		if (first)
+			FillDrawList();
+		ShowSelection(first);
 	}
-	/* Nothing selected shows the whole scene. */
-	QVector<int> chosen;
-
-	for (QListWidgetItem* it : m_drawList->selectedItems())
-		chosen.append(m_drawList->row(it));
-	if (chosen.isEmpty())
-		for (uint32_t i = 0; i < count; i++)
-			chosen.append(static_cast<int>(i));
-
-	QVector<ModelView::Triangle> tris;
-	QVector<Core3DVertex> buffer(60000);
-	QVector<QImage> textures;
-	const bool showTextures = m_showTextures && m_showTextures->isChecked();
-
-	for (int index : chosen)
-	{
-		int textureIndex = -1;
-
-		if (showTextures)
-		{
-			QVector<uint32_t> pixels(256 * 256);
-			uint32_t tw = 0, th = 0;
-
-			if (Core_Debug3DGetTexture(static_cast<uint32_t>(index), pixels.data(), static_cast<uint32_t>(pixels.size()),
-									   &tw, &th) &&
-				tw && th)
-			{
-				textures.append(QImage(reinterpret_cast<const uchar*>(pixels.constData()), static_cast<int>(tw),
-									   static_cast<int>(th), static_cast<int>(tw * 4), QImage::Format_RGBA8888)
-									.convertToFormat(QImage::Format_ARGB32)); /* deep copy, pixels dies here */
-				textureIndex = textures.size() - 1;
-			}
-		}
-		const uint32_t n = Core_Debug3DGetVertices(static_cast<uint32_t>(index), m_worldSpace->isChecked(), buffer.data(),
-												   static_cast<uint32_t>(buffer.size()));
-		Core3DDraw info;
-		/* which way the game's y points on screen depends on the sign of its vertical focal length */
-		const float up = Core_Debug3DDrawInfo(static_cast<uint32_t>(index), &info) ? -info.ySign : -1.0f;
-
-		for (uint32_t v = 0; v + 2 < n; v += 3)
-		{
-			ModelView::Triangle t;
-
-			for (int k = 0; k < 3; k++)
-			{
-				const Core3DVertex& cv = buffer[static_cast<int>(v) + k];
-
-				t.p[k]  = QVector3D(cv.pos[0], up * cv.pos[1], cv.pos[2]);
-				t.color[k] = qRgb(cv.rgba & 255, (cv.rgba >> 8) & 255, (cv.rgba >> 16) & 255);
-				t.uv[k]	   = QPointF(cv.uv[0], cv.uv[1]);
-			}
-			t.texture = textureIndex;
-			tris.append(t);
-		}
-	}
-	m_modelView->SetTextures(textures);
-	m_modelView->SetTriangles(tris);
-	m_modelInfo->setText(tr("%1 draw calls, %2 triangles shown. Drag to rotate, wheel to zoom.")
-							 .arg(count)
-							 .arg(tris.size()));
 }
 
 /* Wavefront OBJ: one object per draw call, with texture coordinates, vertex colours (the common "v x y z r g b"
- * extension) and, when the draw had a texture, a .mtl and a PNG next to it. */
+ * extension) and, when the draw had a texture, a .mtl and a PNG next to it. A texture used by several draw
+ * calls is written once. */
 void DebuggerWindow::OnExportObj(bool all)
 {
-	const uint32_t count = Core_Debug3DDrawCount();
 	QVector<int> chosen;
 
 	if (!all)
 		for (QListWidgetItem* it : m_drawList->selectedItems())
-			chosen.append(m_drawList->row(it));
-	if (all || chosen.isEmpty())
+			chosen.append(m_listDraws.value(m_drawList->row(it), -1));
+	if (all)
 	{
 		chosen.clear();
-		for (uint32_t i = 0; i < count; i++)
-			chosen.append(static_cast<int>(i));
+		for (int i = 0; i < m_snapshot.size(); i++)
+			chosen.append(i);
 	}
+	else if (chosen.isEmpty())
+		chosen = m_listDraws;
+	chosen.removeAll(-1);
 	if (chosen.isEmpty())
 	{
 		QMessageBox::information(this, tr("Nothing to Export"),
 								 tr("No geometry has been captured. Turn on \"Capture geometry\" while a V.Flash game "
-									"is drawing 3D."));
+									"is drawing 3D, then press \"Capture frame\"."));
 		return;
 	}
 	/* Everything goes into a new folder of its own: the .obj, the .mtl and the PNG textures. */
@@ -587,10 +754,8 @@ void DebuggerWindow::OnExportObj(bool all)
 		return;
 	}
 	const QString stem = QFileInfo(folder).fileName();
-	const QString path = folder + QLatin1Char('/') + stem + QStringLiteral(".obj");
-	const QFileInfo info(path);
 	const QString base = folder + QLatin1Char('/') + stem;
-	QFile obj(path), mtl(base + QStringLiteral(".mtl"));
+	QFile obj(base + QStringLiteral(".obj")), mtl(base + QStringLiteral(".mtl"));
 
 	if (!obj.open(QIODevice::WriteOnly | QIODevice::Text) || !mtl.open(QIODevice::WriteOnly | QIODevice::Text))
 	{
@@ -598,57 +763,46 @@ void DebuggerWindow::OnExportObj(bool all)
 		return;
 	}
 	QTextStream o(&obj), m(&mtl);
-	QVector<Core3DVertex> buffer(60000);
-	uint32_t vertexBase = 0, textures = 0;
+	const bool world = m_worldSpace->isChecked();
+	QSet<int> written;
+	int vertexBase = 0;
 
-	o << "# Exported by V.Dream (V.Flash graphics engine capture)\nmtllib " << info.completeBaseName() << ".mtl\n";
+	o << "# Exported by V.Dream (V.Flash graphics engine capture)\nmtllib " << stem << ".mtl\n";
+	m << "newmtl mat_none\nKd 0.8 0.8 0.8\n\n";
 	for (int index : chosen)
 	{
-		const uint32_t n = Core_Debug3DGetVertices(static_cast<uint32_t>(index), m_worldSpace->isChecked(), buffer.data(),
-												   static_cast<uint32_t>(buffer.size()));
-		QVector<uint32_t> texture(256 * 256);
-		uint32_t tw = 0, th = 0;
-		const bool hasTexture = Core_Debug3DGetTexture(static_cast<uint32_t>(index), texture.data(),
-													   static_cast<uint32_t>(texture.size()), &tw, &th);
-
-		if (!n)
+		if (index >= m_snapshot.size())
 			continue;
-		Core3DDraw info;
-		const double up = Core_Debug3DDrawInfo(static_cast<uint32_t>(index), &info) ? -info.ySign : -1.0;
+		const Draw3D& d = m_snapshot.at(index);
+		const QVector<ModelView::Triangle>& source = world ? d.world : d.local;
 
-		o << "o draw_" << index << "\n";
-		if (hasTexture)
+		if (d.texId >= 0 && !written.contains(d.texId))
 		{
-			const QString name = QStringLiteral("tex_%1.png").arg(index, 4, 10, QLatin1Char('0'));
+			const QString file = QStringLiteral("tex_%1.png").arg(d.texId, 3, 10, QLatin1Char('0'));
 
-			QImage(reinterpret_cast<const uchar*>(texture.constData()), static_cast<int>(tw), static_cast<int>(th),
-				   static_cast<int>(tw * 4), QImage::Format_RGBA8888)
-				.save(folder + QLatin1Char('/') + name, "PNG");
-			m << "newmtl mat_" << index << "\nKd 1 1 1\nmap_Kd " << name << "\n\n";
-			textures++;
+			m_snapshotTextures.at(d.texId).save(folder + QLatin1Char('/') + file, "PNG");
+			m << "newmtl mat_" << d.texId << "\nKd 1 1 1\nmap_Kd " << file << "\n\n";
+			written.insert(d.texId);
 		}
-		else
-			m << "newmtl mat_" << index << "\nKd 0.8 0.8 0.8\n\n";
-		for (uint32_t v = 0; v < n; v++)
-		{
-			const Core3DVertex& cv = buffer[static_cast<int>(v)];
-
-			o << "v " << cv.pos[0] << ' ' << up * cv.pos[1] << ' ' << cv.pos[2] << ' ' << (cv.rgba & 255) / 255.0 << ' '
-			  << ((cv.rgba >> 8) & 255) / 255.0 << ' ' << ((cv.rgba >> 16) & 255) / 255.0 << "\n";
-		}
-		for (uint32_t v = 0; v < n; v++)
-			o << "vt " << buffer[static_cast<int>(v)].uv[0] << ' ' << 1.0f - buffer[static_cast<int>(v)].uv[1] << "\n";
-		o << "usemtl mat_" << index << "\n";
-		for (uint32_t v = 0; v + 2 < n; v += 3)
+		o << "o draw_" << d.index << "\n";
+		for (const ModelView::Triangle& t : source)
+			for (int k = 0; k < 3; k++)
+				o << "v " << t.p[k].x() << ' ' << t.p[k].y() << ' ' << t.p[k].z() << ' ' << qRed(t.color[k]) / 255.0 << ' '
+				  << qGreen(t.color[k]) / 255.0 << ' ' << qBlue(t.color[k]) / 255.0 << "\n";
+		for (const ModelView::Triangle& t : source)
+			for (int k = 0; k < 3; k++)
+				o << "vt " << t.uv[k].x() << ' ' << 1.0 - t.uv[k].y() << "\n";
+		o << "usemtl " << (d.texId >= 0 ? QStringLiteral("mat_%1").arg(d.texId) : QStringLiteral("mat_none")) << "\n";
+		for (int v = 0; v + 2 < source.size() * 3; v += 3)
 			o << "f " << vertexBase + v + 1 << '/' << vertexBase + v + 1 << ' ' << vertexBase + v + 2 << '/'
 			  << vertexBase + v + 2 << ' ' << vertexBase + v + 3 << '/' << vertexBase + v + 3 << "\n";
-		vertexBase += n;
+		vertexBase += int(source.size()) * 3;
 	}
 	QMessageBox::information(this, tr("Export OBJ"),
 							 tr("Saved %1 objects (%2 vertices, %3 textures) as .obj, .mtl and PNG files in the new folder:\n%4")
 								 .arg(chosen.size())
 								 .arg(vertexBase)
-								 .arg(textures)
+								 .arg(written.size())
 								 .arg(folder));
 }
 
@@ -734,6 +888,8 @@ void DebuggerWindow::OnRefreshTimer()
 		RefreshViewer();
 	if (m_tabs->currentWidget() == m_modelPage)
 		Refresh3D();
+	if (m_tabs->currentWidget() == m_cheats)
+		m_cheats->Refresh();
 
 	m_runPauseAction->setText(Debug_IsPaused() ? tr("Run") : tr("Pause"));
 }

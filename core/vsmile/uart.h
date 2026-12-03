@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef UART_H
 #	define UART_H
 #	include "defs.h"
@@ -48,4 +51,4 @@ bool UART_PushRx(uint8_t data);
 uint8_t UART_PopRx();
 
 #endif
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

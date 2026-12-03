@@ -1,8 +1,14 @@
+# SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+# SPDX-License-Identifier: GPL-3.0+
+
 name: build
 
 # Every push and pull request builds and tests everything. Pushing a tag like v2.0.0
 # also publishes a GitHub release with:
-#   vdream-2.0.0-windows.exe          the Windows installer
+#   vdream-2.0.0-windows.exe                     the Windows installer (Program Files, data in %APPDATA%\VDream)
+#   vdream-2.0.0-windows-x64-portable.zip        the portable Windows build, settings beside the program
+#   vdream-2.0.0-windows-arm64-portable.zip      the same for Windows on ARM (experimental)
+#   vdream-2.0.0-windows-x86-core-portable.zip   the 32-bit core (vdcore) alone
 #   vdream-2.0.0-linux-x64.AppImage   the Linux build
 #   vdream-2.0.0-android.apk          the Android package
 # The Android App Bundle (.aab) is kept as a workflow artifact, not a release asset.
@@ -66,7 +72,7 @@ jobs:
           curl -fsSL -o tools-bin/linuxdeploy-plugin-qt-x86_64.AppImage "$base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage"
           chmod +x tools-bin/*.AppImage
           ln -sf linuxdeploy-x86_64.AppImage tools-bin/linuxdeploy
-          LINUXDEPLOY_DIR=$PWD/tools-bin installer/linux/appimage/build-appimage.sh build ${{ needs.version.outputs.version }}
+          LINUXDEPLOY_DIR=$PWD/tools-bin bash installer/linux/appimage/build-appimage.sh build ${{ needs.version.outputs.version }}
       - uses: actions/upload-artifact@v4
         with:
           name: vdream-linux-x64
@@ -106,6 +112,21 @@ jobs:
           name: vdream-win-${{ matrix.arch }}
           path: build/bin
           if-no-files-found: error
+      # The same files as a portable copy: build/bin holds portable.txt, which keeps settings, roms and
+      # saves in the folder. The installer leaves that file out and uses %APPDATA%\VDream instead.
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          $dir = "vdream-${{ needs.version.outputs.version }}-windows-${{ matrix.arch }}-portable"
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item -Path build/bin/* -Destination $dir -Recurse
+          Get-ChildItem $dir -Recurse -File | Where-Object { $_.Extension -in '.pdb', '.ilk', '.exp', '.lib' } | Remove-Item
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip" -CompressionLevel Optimal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-win-${{ matrix.arch }}-portable
+          path: vdream-*-portable.zip
+          if-no-files-found: error
 
   windows-x86:
     needs: version
@@ -121,6 +142,18 @@ jobs:
           path: |
             build/bin/vdcore.exe
             build/bin/vdream.dll
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          $dir = "vdream-${{ needs.version.outputs.version }}-windows-x86-core-portable"
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item build/bin/vdcore.exe, build/bin/vdream.dll, build/bin/portable.txt -Destination $dir
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip" -CompressionLevel Optimal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-core-win-x86-portable
+          path: vdream-*-portable.zip
+          if-no-files-found: error
 
   windows-installer:
     needs: [version, windows]
@@ -186,9 +219,11 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          host: linux
+          # Since Qt 6.7 the Android packages are published under "all_os", not under the host.
+          host: all_os
           target: android
           arch: android_arm64_v8a
+          aqtversion: '==3.3.0'
           modules: qtmultimedia
           cache: true
       - name: Configure
@@ -245,11 +280,24 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [version, linux, windows-installer, android]
+    needs: [version, linux, windows, windows-x86, windows-installer, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vdream-win-x64-portable
+          path: release
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: vdream-win-arm64-portable
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: vdream-core-win-x86-portable
+          path: release
       - uses: actions/download-artifact@v4
         with:
           name: vdream-windows-installer

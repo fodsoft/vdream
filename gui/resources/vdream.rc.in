@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 // Icon of vdream.exe: the picture in Explorer, the taskbar and the title bar.
 IDI_VDREAM ICON "@VDREAM_ICON_DESKTOP@"
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "timers.h"
 
 static Timers_t this;
@@ -327,4 +330,4 @@ void Timers_TickC(int32_t index)
 	}
 	Alarm_Reset(this.timerCSource);
 }
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "cdda_dma.h"
 
 /* BIOS1006241C: +28/+2C left ring and +34/+38 right ring. End registers

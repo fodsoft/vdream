@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef DMA_H
 #	define DMA_H
 #	include "vsmile.h"
@@ -29,4 +32,4 @@ uint16_t DMA_Read(uint16_t addr);
 void DMA_Write(uint16_t addr, uint16_t data);
 
 #endif
-// FODSOFT(TM). Neo Fodere de Frutos. All rights reserved.
+// FODSOFT(TM). Neo Fodere de Frutos.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef VDREAM_UPDATER_H
 #define VDREAM_UPDATER_H
 
@@ -34,6 +37,7 @@ struct UpdateInfo
 	QString assetName;			   /* the package for this system, if the release has one */
 	QUrl assetUrl;
 	qint64 assetSize = 0;
+	QUrl checksumUrl;			   /* SHA256SUMS.txt of the release, to check the download against */
 };
 
 class Updater : public QObject
@@ -75,14 +79,20 @@ class Updater : public QObject
   private:
 	void AskVersion(int urlIndex);
 	void AskRelease(UpdateInfo info);
+	void VerifyDownload(const UpdateInfo& info, const QString& file);
 	QNetworkReply* Get(const QUrl& url, const QByteArray& accept = QByteArray());
 
 	QNetworkAccessManager* m_net;
 };
 
-/* Replaces the installation with the files of `package` (a .zip/.tar.gz/.7z archive; an installer
- * is just started). Used by the stand-alone updater after the program has exited. */
+/* Replaces the installation with the files of `package` (a .zip/.tar.gz/.7z archive into a portable copy;
+ * an installer is run, with the elevation it asks for, and waited for). Used by the stand-alone updater
+ * after the program has exited. */
 bool Updater_ApplyPackage(const QString& package, const QString& installDir, QString* error,
 						  const std::function<void(int percent)>& progress = {});
+
+/* Deletes the *.old files an update leaves behind (a running program cannot be overwritten on Windows,
+ * so it is moved aside first). */
+void Updater_CleanLeftovers(const QString& installDir);
 
 #endif

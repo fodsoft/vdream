@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 /* Builds the V.Flash from its parts: finds the boot ROM, opens the disc and
  * hands everything else to the machine in hw.c. */
 #include "machine.h"
@@ -5,6 +8,7 @@
 #include "audio.h"
 #include "cdrom.h"
 #include "cdsp.h"
+#include "core.h"
 #include "hw.h"
 #include "log.h"
 #include "zevio_dsp.h"
@@ -186,8 +190,8 @@ static void LoadChips(Machine* m)
  * places beside the program. */
 static bool LoadRom(Machine* m)
 {
-	char inFolder[1100], inSub[1100];
-	const char* paths[7];
+	char inFolder[1100], inSub[1100], inData[1200];
+	const char* paths[9];
 	int n = 0;
 
 	if (s_bios[0])
@@ -200,6 +204,11 @@ static bool LoadRom(Machine* m)
 	}
 	if (getenv("FLASHEM_BIOS"))
 		paths[n++] = getenv("FLASHEM_BIOS");
+	if (Core_GetDataDir()[0])
+	{
+		snprintf(inData, sizeof(inData), "%sbios/70004.bin", Core_GetDataDir());
+		paths[n++] = inData;
+	}
 	paths[n++] = "bios/70004.bin";
 	paths[n++] = "70004.bin";
 
@@ -445,6 +454,16 @@ uint8_t Machine_Read8(Machine* m, uint32_t a)
 void Machine_Write32(Machine* m, uint32_t a, uint32_t v)
 {
 	Hw_Write32(m->hw, a, v);
+}
+
+const uint8_t* Machine_Ram(Machine* m, uint32_t* size)
+{
+	return (Hw_Ram(m->hw, size));
+}
+
+void Machine_RamPoke(Machine* m, uint32_t offset, const void* data, uint32_t length)
+{
+	Hw_RamPoke(m->hw, offset, data, length);
 }
 
 uint32_t Machine_Translate(Machine* m, uint32_t va)

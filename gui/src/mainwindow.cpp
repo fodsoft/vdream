@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
+#include "app_paths.h"
 #include "mainwindow.h"
 #include "launch_options.h"
 #include "library/system_selector_bar.h"
@@ -96,7 +100,7 @@ void MainWindow::BuildMenuBar()
 	systemMenu->addAction(tr("Rescan ROMs"), this, &MainWindow::RescanAll);
 	systemMenu->addSeparator();
 	systemMenu->addAction(tr("Open emulator folder"), this,
-						  []() { QDesktopServices::openUrl(QUrl::fromLocalFile(QCoreApplication::applicationDirPath())); });
+						  []() { QDesktopServices::openUrl(QUrl::fromLocalFile(AppPaths::DataDir())); });
 	QMenu* romFoldersMenu = systemMenu->addMenu(tr("Open ROM folders"));
 	romFoldersMenu->addAction(tr("V.Smile"), this, [this]() { OnOpenRomFolder(CONSOLE_VSMILE); });
 	romFoldersMenu->addAction(tr("V.Smile Baby"), this, [this]() { OnOpenRomFolder(CONSOLE_VSMILEBABY); });

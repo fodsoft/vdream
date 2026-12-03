@@ -1,4 +1,7 @@
-﻿; V.Dream installer. Build it from this folder with:
+﻿; SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+; SPDX-License-Identifier: GPL-3.0+
+
+; V.Dream installer. Build it from this folder with:
 ;   iscc /DAppVersion=2.0.0 vdream.iss
 ; Next to this file there must be one folder per architecture holding the build
 ; (the contents of <build>/bin after `cmake --build`):
@@ -23,11 +26,10 @@ VersionInfoVersion={#AppVersion}
 SetupIconFile=vdream.ico
 UninstallDisplayIcon={userappdata}\FODSOFT\V.Dream\icons\vdream_uninstaller.ico
 UninstallDisplayName=V.Dream
-DefaultDirName={localappdata}\FODSOFT\V.Dream\v{#AppVersion}
+DefaultDirName={autopf}\VDream
 DefaultGroupName=V.Dream
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=.
 OutputBaseFilename=vdream-{#AppVersion}-windows
@@ -40,7 +42,7 @@ UsePreviousAppDir=no
 CloseApplications=yes
 RestartApplications=no
 LicenseFile=..\..\LICENSE
-AppCopyright=© 2026 FODSOFT™. Néo Foderé de Frutos. All rights reserved.
+AppCopyright=© 2026 FODSOFT™. Néo Foderé de Frutos.
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -51,9 +53,6 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Code]
-function SetFileAttributes(lpFileName: string; dwFileAttributes: Integer): Boolean;
-  external 'SetFileAttributesW@kernel32.dll stdcall';
-
 function IsArm64(): Boolean;
 begin
   Result := (ProcessorArchitecture = paArm64);
@@ -69,45 +68,33 @@ begin
   Result := (ProcessorArchitecture = paX86);
 end;
 
-procedure SetFolderIcon();
+{ The program lives in Program Files; what the person made with it (settings, roms, bios, saves, covers)
+  is in %APPDATA%\VDream and survives an uninstall unless they say otherwise. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  iniPath: string;
-  folderPath: string;
-  iconPath: string;
+  dataDir: string;
 begin
-  folderPath := ExpandConstant('{localappdata}\FODSOFT\V.Dream');
-  iniPath := folderPath + '\desktop.ini';
-  iconPath := ExpandConstant('{userappdata}\FODSOFT\V.Dream\icons\vdream_folder.ico');
-  SaveStringToFile(iniPath,
-    '[.ShellClassInfo]'#13#10 +
-    'IconResource=' + iconPath + ',0'#13#10,
-    False);
-  SetFileAttributes(folderPath, FILE_ATTRIBUTE_SYSTEM);
-  SetFileAttributes(iniPath, FILE_ATTRIBUTE_HIDDEN or FILE_ATTRIBUTE_SYSTEM);
+  if CurUninstallStep = usPostUninstall then
+  begin
+    dataDir := ExpandConstant('{userappdata}\VDream');
+    if DirExists(dataDir) then
+      if MsgBox('Do you also want to delete your settings, save games, covers and the games and BIOS files kept in:'#13#10 +
+                dataDir + #13#10#13#10 + 'Choose No to keep them.',
+                mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+        DelTree(dataDir, True, True, True);
+  end;
 end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then
-    SetFolderIcon();
-end;
-
-[Dirs]
-Name: "{app}\roms"
-Name: "{app}\bios"
-Name: "{app}\saves"
 
 [Files]
 #if DirExists("vdream-win-x86")
-Source: "vdream-win-x86\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsX86
+Source: "vdream-win-x86\*"; DestDir: "{app}"; Excludes: "portable.txt,*.pdb,*.ilk,*.exp,*.lib"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsX86
 #endif
 #if DirExists("vdream-win-x64")
-Source: "vdream-win-x64\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsX64
+Source: "vdream-win-x64\*"; DestDir: "{app}"; Excludes: "portable.txt,*.pdb,*.ilk,*.exp,*.lib"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsX64
 #endif
 #if DirExists("vdream-win-arm64")
-Source: "vdream-win-arm64\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsArm64
+Source: "vdream-win-arm64\*"; DestDir: "{app}"; Excludes: "portable.txt,*.pdb,*.ilk,*.exp,*.lib"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsArm64
 #endif
-Source: "vdream_folder.ico"; DestDir: "{userappdata}\FODSOFT\V.Dream\icons"; Flags: ignoreversion
 Source: "vdream_uninstaller.ico"; DestDir: "{userappdata}\FODSOFT\V.Dream\icons"; Flags: ignoreversion
 
 [Icons]

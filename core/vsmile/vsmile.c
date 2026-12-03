@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #include "vsmile.h"
 #include "baby.h"
+#include "core.h"
 #include "config.h"
 #include "platform.h"
 #include "jit.h"
@@ -255,9 +259,23 @@ void VSmile_AutoLoadBios()
 	static const char* const smilePaths[] = {"bios/vsmile.bin", "bios.bin", NULL};
 	static const char* const babyPaths[]  = {"bios/vsmilebaby.bin", "vsmilebaby.bin", NULL};
 	const char* const* paths			  = (g_console == CONSOLE_VSMILEBABY) ? babyPaths : smilePaths;
+	char inData[1200];
 
 	if (s_hleBios)
 		return;
+	/* the data folder first (where the installed program keeps the user's BIOS), then beside the program */
+	if (Core_GetDataDir()[0])
+	{
+		snprintf(inData, sizeof(inData), "%s%s", Core_GetDataDir(), paths[0]);
+		FILE* file = fopen(inData, "rb");
+
+		if (file)
+		{
+			fclose(file);
+			VSmile_LoadBios(inData);
+			return;
+		}
+	}
 	for (int i = 0; paths[i]; i++)
 	{
 		FILE* file = fopen(paths[i], "rb");

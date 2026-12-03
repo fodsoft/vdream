@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
 #ifndef PLATFORM_H
 #define PLATFORM_H
 
@@ -40,6 +43,14 @@ static inline int PopCount(uint32_t v)
 	return ((int)__popcnt(v));
 }
 
+static inline int CountTrailingZeros(uint32_t v)
+{
+	unsigned long idx;
+	if (!_BitScanForward(&idx, v))
+		return (32);
+	return ((int)idx);
+}
+
 static inline int CountLeadingZeros(uint32_t v)
 {
 	unsigned long idx;
@@ -78,6 +89,11 @@ static inline void AtomicStore(volatile uint32_t* p, uint32_t v)
 static inline int PopCount(uint32_t v)
 {
 	return (__builtin_popcount(v));
+}
+
+static inline int CountTrailingZeros(uint32_t v)
+{
+	return (v ? __builtin_ctz(v) : 32);
 }
 
 static inline int CountLeadingZeros(uint32_t v)
