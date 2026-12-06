@@ -1,0 +1,27 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
+// Icon of vdcore.exe: the picture in Explorer, the taskbar and the title bar.
+IDI_VDREAM ICON "@VDREAM_ICON_CORE@"
+
+1 VERSIONINFO
+FILEVERSION @VDREAM_VERSION_RC@
+PRODUCTVERSION @VDREAM_VERSION_RC@
+BEGIN
+	BLOCK "StringFileInfo"
+	BEGIN
+		BLOCK "040904B0"
+		BEGIN
+			VALUE "CompanyName", "FODSOFT"
+			VALUE "FileDescription", "V.Dream - emulator core (stand-alone launcher)"
+			VALUE "FileVersion", "@VDREAM_VERSION@"
+			VALUE "ProductName", "V.Dream"
+			VALUE "ProductVersion", "@VDREAM_VERSION@"
+			VALUE "OriginalFilename", "vdcore.exe"
+		END
+	END
+	BLOCK "VarFileInfo"
+	BEGIN
+		VALUE "Translation", 0x0409, 1200
+	END
+END

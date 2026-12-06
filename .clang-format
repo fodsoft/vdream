@@ -1,0 +1,18 @@
+# One style for the C core, the debugger and the Qt frontend: tabs, Allman braces.
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Always
+ColumnLimit: 120
+BreakBeforeBraces: Allman
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+SortIncludes: Never
+PointerAlignment: Left
+AlignConsecutiveAssignments: Consecutive
+IndentCaseLabels: true
+IndentPPDirectives: AfterHash
+SpaceAfterCStyleCast: false

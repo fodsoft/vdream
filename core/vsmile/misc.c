@@ -1,0 +1,286 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
+#include "misc.h"
+
+static Misc_t this;
+
+bool Misc_Init()
+{
+	memset(&this, 0, sizeof(Misc_t));
+	this.watchdogTimer = Alarm_Init(0, Misc_WatchdogWakeup, 0);
+	for (int32_t i = 0; i < 4; i++)
+		this.adcTimers[i] = Alarm_Init(0, Misc_DoADCConversion, i);
+	return (true);
+}
+
+void Misc_Cleanup()
+{
+	for (int32_t i = 0; i < 4; i++)
+		Alarm_Cleanup(this.adcTimers[i]);
+	Alarm_Cleanup(this.watchdogTimer);
+}
+
+void Misc_SaveState(SaveStateWriter write)
+{
+	write(&this, sizeof(Misc_t));
+	Alarm_SaveState(this.watchdogTimer, write);
+	for (int32_t pos = 0; pos < 4; pos++)
+		Alarm_SaveState(this.adcTimers[pos], write);
+}
+
+bool Misc_LoadState(SaveStateReader read)
+{
+	Alarm_t* watchdogTimer = this.watchdogTimer;
+	Alarm_t* adcTimers[4];
+	for (int32_t i = 0; i < 4; i++)
+		adcTimers[i] = this.adcTimers[i];
+	if (!read(&this, sizeof(Misc_t)))
+		return (false);
+	this.watchdogTimer = watchdogTimer;
+	if (!Alarm_LoadState(this.watchdogTimer, read))
+		return (false);
+	for (int32_t i = 0; i < 4; i++)
+	{
+		this.adcTimers[i] = adcTimers[i];
+		if (!Alarm_LoadState(this.adcTimers[i], read))
+			return (false);
+	}
+	return (true);
+}
+
+void Misc_Reset()
+{
+	this.sysCtrl	= 0x4006;
+	this.irqCtrl	= 0x3ffb;
+	this.irqStat	= 0x7fff;
+	this.extMemCtrl = 0x003e;
+	this.adcCtrl	= 0x2002;
+	this.adcData	= 0x0000;
+	this.sleepMode	= 0xffff;
+	this.wakeupSrc	= 0x0080;
+	this.wakeupTime = 0x00ff;
+	this.tvSystem	= 0x0001;
+	this.prng[0]	= 0x1418;
+	this.prng[1]	= 0x1658;
+	this.fiqSelect	= 0x0007;
+	CPU_SetDataSegment(0x003f);
+	this.adcValues[0] = 0x03ff;
+	this.adcValues[1] = 0x03ff;
+	this.adcValues[2] = 0x03ff;
+	this.adcValues[3] = 0x03ff;
+	Alarm_Reset(this.watchdogTimer);
+	Alarm_Reset(this.adcTimers[0]);
+	Alarm_Reset(this.adcTimers[1]);
+	Alarm_Reset(this.adcTimers[2]);
+	Alarm_Reset(this.adcTimers[3]);
+}
+
+void Misc_Update(int32_t cycles)
+{
+	Alarm_Tick(this.watchdogTimer, cycles);
+	for (int32_t i = 0; i < cycles; i++)
+	{
+		Misc_UpdatePRNG(0);
+		Misc_UpdatePRNG(1);
+	}
+	Alarm_Tick(this.adcTimers[0], cycles);
+	Alarm_Tick(this.adcTimers[1], cycles);
+	Alarm_Tick(this.adcTimers[2], cycles);
+	Alarm_Tick(this.adcTimers[3], cycles);
+}
+
+uint16_t Misc_Read(uint16_t addr)
+{
+	switch (addr)
+	{
+		case 0x3d20:
+			return (this.sysCtrl);
+		case 0x3d21:
+			return (this.irqCtrl);
+		case 0x3d22:
+			return (this.irqStat);
+		case 0x3d23:
+			return (this.extMemCtrl);
+		case 0x3d25:
+			return (this.adcCtrl);
+		case 0x3d26:
+			return (this.adcPad);
+		case 0x3d27:
+			return (this.adcData);
+		case 0x3d29:
+			return (this.wakeupSrc);
+		case 0x3d2a:
+			return (this.wakeupTime);
+		case 0x3d2b:
+			return (this.tvSystem);
+		case 0x3d2c:
+			return (this.prng[0]);
+		case 0x3d2d:
+			return (this.prng[1]);
+		case 0x3d2e:
+			return (this.fiqSelect);
+		case 0x3d2f:
+			return (CPU_GetDataSegment());
+	}
+	return (0x0000);
+}
+
+void Misc_Write(uint16_t addr, uint16_t data)
+{
+	switch (addr)
+	{
+		case 0x3d20:
+			this.sysCtrl = data;
+			return;
+		case 0x3d21:
+			this.irqCtrl = data;
+			CPU_ActivatePendingIRQs();
+			return;
+		case 0x3d22:
+			this.irqStat &= ~data;
+			return;
+		case 0x3d23:
+			Misc_SetExtMemoryCtrl(data);
+			return;
+		case 0x3d24:
+			Misc_ClearWatchdog(data);
+			return;
+		case 0x3d25:
+			Misc_WriteADCCtrl(data);
+			return;
+		case 0x3d26:
+			Misc_DisableADCPad(data);
+			return;
+		case 0x3d28:
+			this.sleepMode = data;
+			return;
+		case 0x3d29:
+			this.wakeupSrc = data;
+			return;
+		case 0x3d2a:
+			this.wakeupTime = data;
+			return;
+		case 0x3d2c:
+			this.prng[0] = data & 0x7fff;
+			return;
+		case 0x3d2d:
+			this.prng[1] = data & 0x7fff;
+			return;
+		case 0x3d2e:
+			this.fiqSelect = data & 7;
+			return;
+		case 0x3d2f:
+			CPU_SetDataSegment(data);
+			return;
+	}
+}
+
+void Misc_SetIRQFlags(uint16_t addr, uint16_t data)
+{
+	if (addr == 0x3d22)
+	{
+		this.irqStat |= data;
+		CPU_ActivatePendingIRQs();
+	}
+	else if (addr == 0x2863)
+		PPU_SetIRQFlags(data);
+}
+
+void Misc_UpdatePRNG(uint8_t index)
+{
+	uint16_t a		 = (this.prng[index] >> 14) & 1;
+	uint16_t b		 = (this.prng[index] >> 13) & 1;
+	this.prng[index] = ((this.prng[index] << 1) | (a ^ b)) & 0x7fff;
+}
+
+void Misc_SetExtMemoryCtrl(uint16_t data)
+{
+	Bus_SetRomDecode((data >> 6) & 0x3);
+	Bus_SetRamDecode((data >> 8) & 0xf);
+	if ((data ^ this.extMemCtrl) & 0x8000)
+	{
+		if (data & 0x8000)
+			Alarm_Adjust(this.watchdogTimer, (SYSCLOCK / 4) * 3);
+		else
+			Alarm_Adjust(this.watchdogTimer, 0);
+		Alarm_Reset(this.watchdogTimer);
+	}
+	this.extMemCtrl = data;
+}
+
+void Misc_ClearWatchdog(uint16_t data)
+{
+	if (data == 0x55aa && (this.extMemCtrl & 0x8000))
+	{
+		Alarm_Adjust(this.watchdogTimer, (SYSCLOCK / 4) * 3);
+		Alarm_Reset(this.watchdogTimer);
+	}
+}
+
+void Misc_WatchdogWakeup(int32_t index)
+{
+	VSmile_Reset();
+}
+
+void Misc_WriteADCCtrl(uint16_t data)
+{
+	uint16_t prevADC = this.adcCtrl;
+	this.adcCtrl	 = data & ~0x2000;
+	if (data & prevADC & 0x2000)
+	{
+		this.adcCtrl &= ~0x2000;
+		Bus_Store(0x3d22, 0x2000);
+	}
+	if (this.adcCtrl & 1)
+	{
+		this.adcCtrl |= 0x2000;
+		uint8_t channel = (data >> 4) & 3;
+		if ((this.adcCtrl & 0x1000) && !(prevADC & 0x1000))
+		{
+			this.adcCtrl &= ~0x3000;
+			this.adcData &= ~0x8000;
+			uint32_t ticks = 16 << ((data >> 2) & 3);
+			Alarm_Adjust(this.adcTimers[channel], ticks);
+			Alarm_Reset(this.adcTimers[channel]);
+		}
+		if (data & 0x0400)
+		{
+			this.adcData &= ~0x8000;
+			Alarm_Adjust(this.adcTimers[channel], SYSCLOCK / 8000);
+			Alarm_Reset(this.adcTimers[channel]);
+		}
+	}
+	else
+	{
+		for (int32_t i = 0; i < 4; i++)
+		{
+			Alarm_Adjust(this.adcTimers[i], 0);
+			Alarm_Reset(this.adcTimers[i]);
+		}
+	}
+}
+
+void Misc_DoADCConversion(int32_t index)
+{
+	this.adcData = (this.adcValues[index] & 0x0fff) | 0x8000;
+	this.adcCtrl |= 0x2000;
+	if (this.adcCtrl & 0x0200)
+		Misc_SetIRQFlags(0x3d22, 0x2000);
+	if (this.adcCtrl & 0x0400) // Auto Conversion
+		Alarm_Reset(this.adcTimers[index]);
+}
+
+void Misc_DisableADCPad(uint16_t data)
+{
+	this.adcPad = data;
+	for (int32_t i = 0; i < 4; i++)
+	{
+		if (data & (1 << i))
+		{
+			Alarm_Adjust(this.adcTimers[i], 0);
+			Alarm_Reset(this.adcTimers[i]);
+		}
+	}
+}
+// FODSOFT(TM). Neo Fodere de Frutos.

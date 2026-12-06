@@ -1,0 +1,74 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
+#include "system_selector_bar.h"
+#include <QToolButton>
+#include <QButtonGroup>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QCoreApplication>
+
+// Encodes the four tabs as small integers for QButtonGroup's id system;
+// -1 is used for "General" since CONSOLE_NONE is already 0 and
+// QButtonGroup ids default to -1 meaning "unset", so keeping General's
+// id distinct and easy to special-case in the signal handler.
+static constexpr int kGeneralTabId = 100;
+
+SystemSelectorBar::SystemSelectorBar(QWidget* parent) : QWidget(parent)
+{
+	setObjectName("SystemSelectorBar");
+
+	m_group = new QButtonGroup(this);
+	m_group->setExclusive(true);
+
+	QString iconDir = QCoreApplication::applicationDirPath() + "/assets/img/";
+
+	QToolButton* vsmileButton = MakeTabButton(tr(" V.Smile"), iconDir + "vsmile.png", (int)CONSOLE_VSMILE);
+	QToolButton* babyButton	  = MakeTabButton(tr(" V.Smile Baby"), iconDir + "vsmilebaby.png", (int)CONSOLE_VSMILEBABY);
+	QToolButton* vflashButton = MakeTabButton(tr(" V.Flash (V.Smile Pro)"), iconDir + "vflash.png", (int)CONSOLE_VFLASH);
+	QToolButton* generalButton = MakeTabButton(tr(" All systems"), iconDir + "vdcore.png", kGeneralTabId);
+
+	QHBoxLayout* layout = new QHBoxLayout(this);
+	layout->setContentsMargins(6, 0, 6, 0);
+	layout->setSpacing(0);
+	layout->addWidget(generalButton);
+	layout->addWidget(vsmileButton);
+	layout->addWidget(babyButton);
+	layout->addWidget(vflashButton);
+	layout->addStretch(1);
+
+	generalButton->setChecked(true);
+
+	connect(m_group, &QButtonGroup::idClicked, this,
+			[this](int id)
+			{
+				Console console = (id == kGeneralTabId) ? CONSOLE_NONE : static_cast<Console>(id);
+				emit SelectionChanged(console);
+			});
+}
+
+QToolButton* SystemSelectorBar::MakeTabButton(const QString& text, const QString& iconPath, int id)
+{
+	QToolButton* button = new QToolButton(this);
+	button->setObjectName("SystemTabButton");
+	button->setText(text);
+	button->setCheckable(true);
+	button->setCursor(Qt::PointingHandCursor);
+	button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	button->setIconSize(QSize(24, 24));
+
+	QIcon icon(iconPath);
+	if (!icon.isNull())
+	{
+		button->setIcon(icon);
+	}
+
+	m_group->addButton(button, id);
+	return (button);
+}
+
+Console SystemSelectorBar::CurrentSelection() const
+{
+	int id = m_group->checkedId();
+	return (id == kGeneralTabId || id < 0) ? CONSOLE_NONE : static_cast<Console>(id);
+}

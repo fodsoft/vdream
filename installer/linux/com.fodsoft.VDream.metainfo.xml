@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.fodsoft.VDream</id>
+  <name>V.Dream</name>
+  <summary>Emulator and debugger for the VTech V.Smile family</summary>
+  <summary xml:lang="es">Emulador y depurador de la familia VTech V.Smile</summary>
+  <summary xml:lang="fr">Émulateur et débogueur de la famille VTech V.Smile</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer_name>FODSOFT</developer_name>
+  <description>
+    <p>V.Dream is a free and open-source emulator and debugger for the VTech V.Smile, V.Smile Baby and V.Flash (V.Smile Pro) systems, with a library for each system, save states, rewind and a debugger.</p>
+    <p>It does not include any game or BIOS: you need your own copies.</p>
+  </description>
+  <launchable type="desktop-id">com.fodsoft.VDream.desktop</launchable>
+  <url type="homepage">https://github.com/fodsoft/vdream</url>
+  <url type="bugtracker">https://github.com/fodsoft/vdream/issues</url>
+  <provides>
+    <binary>vdream</binary>
+  </provides>
+  <categories>
+    <category>Game</category>
+    <category>Emulator</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="2.0.0" date="2026-11-21"/>
+  </releases>
+</component>
