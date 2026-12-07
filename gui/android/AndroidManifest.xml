@@ -13,14 +13,22 @@
 	<!-- Online features: update check and RetroAchievements -->
 	<uses-permission android:name="android.permission.INTERNET" />
 	<uses-permission android:name="android.permission.VIBRATE" />
-	<!-- Game folders on the shared storage (Android 9 and older; newer versions use the folder picker) -->
+	<!-- Game folders anywhere on the storage, the SD card and USB drives: Android 11 and newer ask for "All files access"
+		(the app sends the user to that setting), older versions use the two classic permissions. -->
+	<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 
 	<uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 	<uses-feature android:name="android.hardware.gamepad" android:required="false" />
 	<uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
 	<uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+
+	<!-- Android 11+ hides other apps from queries unless named: the two system screens for "All files access" -->
+	<queries>
+		<intent><action android:name="android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION" /></intent>
+		<intent><action android:name="android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION" /></intent>
+	</queries>
 
 	<application
 		android:name="org.qtproject.qt.android.bindings.QtApplication"
@@ -38,6 +46,7 @@
 			android:label="V.Dream"
 			android:launchMode="singleTop"
 			android:screenOrientation="unspecified"
+			android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
 			android:windowSoftInputMode="adjustResize">
 
 			<intent-filter>

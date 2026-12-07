@@ -3,6 +3,8 @@
 
 #include "settings_dialog.h"
 #include "platform/device_orientation.h"
+#include "platform/file_picker.h"
+#include "platform/mobile.h"
 #include "controller_view.h"
 #include "core_settings.h"
 #include "input/key_names.h"
@@ -21,6 +23,8 @@ extern "C"
 #include <QIcon>
 #include <QListWidget>
 #include <QScrollArea>
+#include <QStackedWidget>
+#include <QToolButton>
 #include <QStyle>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -37,6 +41,7 @@ extern "C"
 #include <QSlider>
 #include <QStandardItemModel>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -338,20 +343,117 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent)
 	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 	connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, this, &SettingsDialog::OnApply);
 
+	QVBoxLayout* layout = new QVBoxLayout(this);
+#ifdef Q_OS_ANDROID
+	BuildMobileLayout(layout, buttons);
+#else
 	QLabel* note = new QLabel(
 		tr("Core options are stored in <b>vdcore.ini</b>, the rest in <b>vdream.ini</b>, both next to the program."),
 		this);
 	note->setWordWrap(true);
-
-	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addWidget(m_tabs, 1);
 	layout->addWidget(note);
 	layout->addWidget(buttons);
+#endif
 }
+
+#ifdef Q_OS_ANDROID
+/* A phone has no room for eight tabs: a list of sections, and a page with a back arrow for the one picked. */
+void SettingsDialog::BuildMobileLayout(QVBoxLayout* layout, QDialogButtonBox* buttons)
+{
+	/* the Hotkeys table (keyboard shortcuts) means nothing on a phone */
+	const int shown[] = {0, 1, 2, 3, 4, 6, 7};
+
+	layout->setContentsMargins(0, 0, 0, 0);
+	layout->setSpacing(0);
+	buttons->button(QDialogButtonBox::Apply)->hide();
+	buttons->setContentsMargins(12, 8, 12, 8);
+
+	/* every page scrolls on its own */
+	for (int i = 0; i < m_tabs->count(); i++)
+	{
+		QWidget* page		= m_tabs->widget(i);
+		const QString name	= m_tabs->tabText(i);
+		QScrollArea* scroll = new QScrollArea();
+
+		scroll->setFrameShape(QFrame::NoFrame);
+		scroll->setWidgetResizable(true);
+		scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		m_tabs->removeTab(i);
+		scroll->setWidget(page);
+		m_tabs->insertTab(i, scroll, name);
+	}
+	m_tabs->findChild<QTabBar*>(QString(), Qt::FindDirectChildrenOnly)->hide();
+	m_tabs->setDocumentMode(true);
+	Mobile::Adapt(this);
+
+	QWidget* top = new QWidget(this);
+	top->setObjectName("MobileTopBar");
+	top->setAttribute(Qt::WA_StyledBackground, true);
+	QToolButton* back = new QToolButton(top);
+	back->setIcon(Mobile::Icon(Mobile::Glyph::Back, 26));
+	back->setIconSize(QSize(26, 26));
+	back->setMinimumSize(48, 48);
+	back->setAccessibleName(tr("Back"));
+	QLabel* title = new QLabel(tr("Settings"), top);
+	title->setObjectName("MobileTitle");
+	QHBoxLayout* row = new QHBoxLayout(top);
+	row->setContentsMargins(6, 4, 16, 4);
+	row->addWidget(back);
+	row->addWidget(title, 1);
+
+	QListWidget* sections = new QListWidget(this);
+	sections->setObjectName("MobileSections");
+	sections->setIconSize(QSize(22, 22));
+	for (int i : shown)
+	{
+		QListWidgetItem* item = new QListWidgetItem(Mobile::Icon(Mobile::Glyph::Chevron, 22), m_tabs->tabText(i), sections);
+
+		item->setData(Qt::UserRole, i);
+		item->setSizeHint(QSize(0, 60));
+	}
+	Mobile::Touch(sections);
+
+	QStackedWidget* stack = new QStackedWidget(this);
+	stack->addWidget(sections);
+	stack->addWidget(m_tabs);
+
+	layout->addWidget(top);
+	layout->addWidget(stack, 1);
+	layout->addWidget(buttons);
+
+	auto openSection = [this, stack, title](int index)
+	{
+		m_tabs->setCurrentIndex(index);
+		title->setText(m_tabs->tabText(index));
+		stack->setCurrentIndex(1);
+	};
+	connect(sections, &QListWidget::itemClicked, this,
+			[openSection](QListWidgetItem* item) { openSection(item->data(Qt::UserRole).toInt()); });
+	connect(back, &QToolButton::clicked, this,
+			[this, stack, title]()
+			{
+				if (stack->currentIndex() == 0)
+				{
+					reject();
+					return;
+				}
+				stack->setCurrentIndex(0);
+				title->setText(tr("Settings"));
+			});
+	/* the achievements button of the main window lands straight on its page */
+	m_openSection = openSection;
+	setWindowState(Qt::WindowMaximized);
+}
+#endif
 
 void SettingsDialog::ShowAchievementsTab()
 {
+#ifdef Q_OS_ANDROID
+	m_openSection(m_achievementsTab);
+#else
 	m_tabs->setCurrentIndex(m_achievementsTab);
+#endif
 }
 
 QString SettingsDialog::Value(const QString& section, const QString& key, const QString& fallback) const
@@ -382,7 +484,12 @@ QWidget* SettingsDialog::BuildGeneralTab()
 		tr("The separate window supports every graphics option, the filters and the terminal debugger."));
 
 	QFormLayout* launchForm = new QFormLayout();
+#ifdef Q_OS_ANDROID
+	/* games always run inside the app's own window on the phone */
+	m_launchMode->hide();
+#else
 	launchForm->addRow(tr("Run games:"), m_launchMode);
+#endif
 #ifdef VDREAM_HAVE_UPDATER
 	m_checkUpdates = new QCheckBox(tr("Check for updates when V.Dream starts"), page);
 	m_checkUpdates->setChecked(settings.CheckUpdatesOnStartup());
@@ -448,7 +555,7 @@ QWidget* SettingsDialog::BuildGeneralTab()
 		connect(addBtn, &QPushButton::clicked, this,
 				[this, c]()
 				{
-					const QString dir = QFileDialog::getExistingDirectory(this, tr("ROM folder"));
+					const QString dir = FilePicker::Folder(this, tr("ROM folder"));
 
 					if (!dir.isEmpty() && m_romFolders[c]->findItems(dir, Qt::MatchExactly).isEmpty())
 						m_romFolders[c]->addItem(dir);
@@ -495,7 +602,7 @@ QWidget* SettingsDialog::BuildGeneralTab()
 		connect(browse, &QPushButton::clicked, this,
 				[this, c]()
 				{
-					const QString file = QFileDialog::getOpenFileName(this, tr("BIOS file"), m_biosPath[c]->text());
+					const QString file = FilePicker::File(this, tr("BIOS file"), m_biosPath[c]->text());
 
 					if (!file.isEmpty())
 						m_biosPath[c]->setText(file);
@@ -1030,7 +1137,11 @@ QWidget* SettingsDialog::BuildEmulationGroup(int g)
 
 void SettingsDialog::ShowBiosSettings()
 {
+#ifdef Q_OS_ANDROID
+	m_openSection(0);
+#else
 	m_tabs->setCurrentIndex(0);
+#endif
 }
 
 /* --------------------------------------------------------------- Controls */

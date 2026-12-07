@@ -7,7 +7,7 @@
 ; (the contents of <build>/bin after `cmake --build`):
 ;   vdream-win-x64\   vdream-win-arm64\   vdream-win-x86\
 ; Only the folders that exist are packed; the installer picks the one that fits the PC.
-; Result: vdream-<version>-windows.exe
+; Result: vdream-<version>-windows-installer.exe
 
 #ifndef AppVersion
 #  define AppVersion "2.0.0"
@@ -32,7 +32,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=.
-OutputBaseFilename=vdream-{#AppVersion}-windows
+OutputBaseFilename=vdream-{#AppVersion}-windows-installer
 WizardImageFile=vdream.bmp
 WizardSmallImageFile=fodsoft.bmp
 WizardStyle=modern
@@ -43,6 +43,9 @@ CloseApplications=yes
 RestartApplications=no
 LicenseFile=..\..\LICENSE
 AppCopyright=© 2026 FODSOFT™. Néo Foderé de Frutos.
+
+[Messages]
+SetupWindowTitle=%1 Installer
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "cover_delegate.h"
+#include "app_paths.h"
 #include "library_model.h"
 #include <QCoreApplication>
 #include <QPainter>
@@ -44,7 +45,7 @@ QIcon CoverDelegate::IconFor(int console) const
 	const char* file = console == CONSOLE_VFLASH  ? "vflash.png"
 					   : console == CONSOLE_VSMILEBABY ? "vsmilebaby.png"
 														: "vsmile.png";
-	QIcon icon(QCoreApplication::applicationDirPath() + "/assets/img/" + file);
+	QIcon icon(AppPaths::AssetDir() + "/img/" + file);
 
 	m_icons.insert(console, icon);
 	return (icon);

@@ -60,10 +60,21 @@ static QStringList IntentArguments()
 int main(int argc, char** argv)
 {
 	QApplication app(argc, argv);
+#ifdef Q_OS_WIN
+	/* The Windows package carries Qt's own media backend and not FFmpeg (cmake/VDreamPackageRun.cmake): the
+	 * only thing Qt Multimedia does here is play the emulator's audio. Qt would not pick it by itself. */
+	{
+		const QString plugins = QCoreApplication::applicationDirPath() + "/plugins/multimedia/";
+
+		if (qEnvironmentVariableIsEmpty("QT_MEDIA_BACKEND") && QFile::exists(plugins + "windowsmediaplugin.dll") &&
+			!QFile::exists(plugins + "ffmpegmediaplugin.dll"))
+			qputenv("QT_MEDIA_BACKEND", "windows");
+	}
+#endif
 	/* Windows takes the icon from the executable's resource; elsewhere the window and the task switcher
 	 * get it from here. The same picture is the Android launcher icon (gui/android/res). */
 	{
-		const QString png = QCoreApplication::applicationDirPath() + "/assets/desktop/icon/vdream.ico";
+		const QString png = AppPaths::AssetDir() + "/desktop/icon/vdream.ico";
 
 		if (QFile::exists(png))
 			app.setWindowIcon(QIcon(png));

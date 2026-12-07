@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "touch_controls.h"
+#include "app_paths.h"
 #include "settings/settings_manager.h"
 
 #include <QCoreApplication>
@@ -278,7 +279,7 @@ QPixmap TouchControls::Art(const QString& name) const
 	/* Art dropped next to the program wins over the drawn controls. */
 	/* "custom_" keeps the old placeholder files (dpad.png, menu.png...) from matching:
 	 * file names are not case-sensitive on Windows. */
-	const QString disk = QCoreApplication::applicationDirPath() + "/assets/mobile/touch/custom_" + name + ".png";
+	const QString disk = AppPaths::AssetDir() + "/mobile/touch/custom_" + name + ".png";
 	QPixmap pixmap(QFile::exists(disk) ? disk : QString());
 
 	m_art.insert(name, pixmap);

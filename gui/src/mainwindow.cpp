@@ -22,6 +22,11 @@
 #include "settings/settings_manager.h"
 #include "settings.h"
 #include "theme/theme_manager.h"
+#include "platform/file_picker.h"
+#include "platform/mobile.h"
+#include "platform/android_storage.h"
+#include <QSettings>
+#include <QPushButton>
 #include <QActionGroup>
 #include <QApplication>
 
@@ -50,6 +55,12 @@
 #include <QDialog>
 #include <QLabel>
 #include <QStatusBar>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QHBoxLayout>
+#include <QMimeData>
+#include <QShortcut>
+#include <QToolButton>
 #include <QSignalBlocker>
 #ifdef Q_OS_ANDROID
 #	include <QtCore/QOperatingSystemVersion>
@@ -58,7 +69,10 @@
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
 	setWindowTitle(tr("V.Dream"));
+#ifndef Q_OS_ANDROID
 	resize(1100, 760);
+#endif
+	setAcceptDrops(true);
 
 	m_coreBridge = new CoreBridge(this);
 
@@ -83,7 +97,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 				m_freeCamAction->setChecked(on);
 			});
 	connect(m_coreBridge, &CoreBridge::EmbeddedSurfaceReady, this, &MainWindow::OnEmbeddedSurface);
+#ifndef Q_OS_ANDROID /* the window of the phone is the screen */
 	restoreGeometry(SettingsManager::Instance().WindowGeometry());
+#endif
 #ifdef VDREAM_HAVE_UPDATER
 	if (SettingsManager::Instance().CheckUpdatesOnStartup())
 		QTimer::singleShot(3000, this, [this]() { OnCheckForUpdates(true); });
@@ -94,11 +110,20 @@ MainWindow::~MainWindow() = default;
 
 void MainWindow::BuildMenuBar()
 {
+#ifdef Q_OS_ANDROID
+	/* the three dots of Android's title bar would list these menus, a level at a time: the top bar replaces them */
+	menuBar()->setNativeMenuBar(false);
+#endif
+	/* Ctrl+O is "Open ROM..." while the library is what is on screen; during a game it is left to the game */
+	m_openShortcut = new QShortcut(QKeySequence(QKeySequence::Open), this);
+	connect(m_openShortcut, &QShortcut::activated, this, &MainWindow::OnOpenFile);
+
 	QMenu* systemMenu = menuBar()->addMenu(tr("&System"));
-	systemMenu->addAction(tr("Open ROM..."), this, &MainWindow::OnOpenFile);
+	systemMenu->addAction(tr("Open ROM...") + QStringLiteral("\t") + QKeySequence(QKeySequence::Open).toString(QKeySequence::NativeText), this, &MainWindow::OnOpenFile);
 	systemMenu->addAction(tr("Run homebrew..."), this, &MainWindow::OnRunHomebrew);
 	systemMenu->addAction(tr("Boot V.Flash (V.Smile Pro) BIOS"), this, [this]() { m_coreBridge->LaunchBootBios(this); });
 	systemMenu->addAction(tr("Rescan ROMs"), this, &MainWindow::RescanAll);
+#ifndef Q_OS_ANDROID /* a phone has no file manager window to open, no installed files to check, no Exit */
 	systemMenu->addSeparator();
 	systemMenu->addAction(tr("Open emulator folder"), this,
 						  []() { QDesktopServices::openUrl(QUrl::fromLocalFile(AppPaths::DataDir())); });
@@ -109,6 +134,7 @@ void MainWindow::BuildMenuBar()
 	systemMenu->addAction(tr("Check integrity..."), this, &MainWindow::OnCheckIntegrity);
 	systemMenu->addSeparator();
 	systemMenu->addAction(tr("Exit"), this, &QWidget::close);
+#endif
 
 	QMenu* emulationMenu = menuBar()->addMenu(tr("&Emulation"));
 	m_pauseAction		 = emulationMenu->addAction(tr("&Pause"), this,
@@ -118,11 +144,13 @@ void MainWindow::BuildMenuBar()
 	UpdateEmulationActions();
 
 	QMenu* toolsMenu   = menuBar()->addMenu(tr("&Tools"));
+#ifndef Q_OS_ANDROID /* the test ROMs and the debugger are desktop tools */
 	QMenu* testRomMenu = toolsMenu->addMenu(tr("Test ROMs"));
 	testRomMenu->addAction(tr("V.Smile Test ROM"), this, [this]() { OnLaunchTestRom(CONSOLE_VSMILE); });
 	testRomMenu->addAction(tr("V.Smile Baby Test ROM"), this, [this]() { OnLaunchTestRom(CONSOLE_VSMILEBABY); });
 	testRomMenu->addAction(tr("V.Flash Test ROM"), this, [this]() { OnLaunchTestRom(CONSOLE_VFLASH); });
 	toolsMenu->addAction(tr("Debugger..."), this, &MainWindow::OnOpenDebugger);
+#endif
 	m_freeCamAction = toolsMenu->addAction(tr("Free camera"));
 	m_freeCamAction->setCheckable(true);
 	m_freeCamAction->setEnabled(false);
@@ -203,8 +231,51 @@ void MainWindow::BuildMenuBar()
 	// desktop-oriented to begin with (see LogHwInfoPanel).
 #ifdef Q_OS_ANDROID
 	m_toggleLogPanelAction->setVisible(false);
+	menuBar()->hide();
+	StartAndroid();
 #endif
 }
+
+#ifdef Q_OS_ANDROID
+/* The first run explains why V.Dream wants to see the files (once), and coming back from that screen rescans. */
+void MainWindow::StartAndroid()
+{
+	connect(qApp, &QGuiApplication::applicationStateChanged, this,
+			[this](Qt::ApplicationState state)
+			{
+				static bool had = AndroidStorage::HasAllFilesAccess();
+
+				if (state != Qt::ApplicationActive)
+					return;
+				const bool has = AndroidStorage::HasAllFilesAccess();
+
+				if (has && !had)
+					RescanAll();
+				had = has;
+			});
+	QTimer::singleShot(700, this,
+					   [this]()
+					   {
+						   QSettings store;
+
+						   Mobile::SystemBars();
+						   if (AndroidStorage::HasAllFilesAccess() || store.value("AskedForFiles", false).toBool())
+							   return;
+						   store.setValue("AskedForFiles", true);
+
+						   QMessageBox box(QMessageBox::Question, tr("Your games"),
+										   tr("To find the games on your phone, your SD card or a USB drive, V.Dream needs access "
+											  "to your files. It only reads the folders you choose and keeps its own saves."),
+										   QMessageBox::NoButton, this);
+						   QPushButton* allow = box.addButton(tr("Allow access"), QMessageBox::AcceptRole);
+
+						   box.addButton(tr("Not now"), QMessageBox::RejectRole);
+						   box.exec();
+						   if (box.clickedButton() == allow)
+							   AndroidStorage::RequestAllFilesAccess();
+					   });
+}
+#endif
 
 /* The choices are the same ones the library toolbar and Settings offer; each
  * writes the setting and every library tab follows. */
@@ -338,14 +409,133 @@ void MainWindow::BuildCentralWidget()
 	QVBoxLayout* layout = new QVBoxLayout(central);
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(0);
+#ifdef Q_OS_ANDROID
+	/* app bar on top, the library, the navigation between the consoles at the bottom */
+	BuildMobileBar(central, layout);
+	layout->addWidget(m_libraryStack, 1);
+	layout->addWidget(m_selectorBar);
+#else
 	layout->addWidget(m_selectorBar);
 	layout->addWidget(m_libraryStack, 1);
+#endif
 
 	/* The library and the running game take turns in the same space. */
 	m_pages = new QStackedWidget(this);
 	m_pages->addWidget(central);
 	setCentralWidget(m_pages);
 }
+
+#ifdef Q_OS_ANDROID
+/* The app bar of the phone: the name, "add games", Settings and the overflow menu. It replaces the menu bar,
+ * whose menus nested three levels deep. */
+void MainWindow::BuildMobileBar(QWidget* parent, QVBoxLayout* layout)
+{
+	QWidget* bar = new QWidget(parent);
+
+	bar->setObjectName("MobileTopBar");
+	bar->setAttribute(Qt::WA_StyledBackground, true);
+
+	QLabel* title = new QLabel(tr("V.Dream"), bar);
+
+	title->setObjectName("MobileTitle");
+
+	auto makeButton = [bar](Mobile::Glyph glyph, const QString& tip)
+	{
+		QToolButton* button = new QToolButton(bar);
+
+		button->setIcon(Mobile::Icon(glyph, 26));
+		button->setIconSize(QSize(26, 26));
+		button->setToolTip(tip);
+		button->setAccessibleName(tip);
+		button->setMinimumSize(48, 48);
+		return (button);
+	};
+	QToolButton* addButton		= makeButton(Mobile::Glyph::Add, tr("Add games"));
+	QToolButton* settingsButton = makeButton(Mobile::Glyph::Settings, tr("Settings"));
+	QToolButton* moreButton		= makeButton(Mobile::Glyph::More, tr("More"));
+
+	QHBoxLayout* row = new QHBoxLayout(bar);
+	row->setContentsMargins(16, 4, 6, 4);
+	row->setSpacing(0);
+	row->addWidget(title, 1);
+	row->addWidget(addButton);
+	row->addWidget(settingsButton);
+	row->addWidget(moreButton);
+	layout->addWidget(bar);
+
+	connect(settingsButton, &QToolButton::clicked, this, &MainWindow::OnOpenSettings);
+	connect(addButton, &QToolButton::clicked, this,
+			[this, addButton]()
+			{
+				QMenu menu(this);
+				const struct
+				{
+					const char* label;
+					Console console;
+				} folders[] = {{QT_TR_NOOP("V.Smile games folder..."), CONSOLE_VSMILE},
+							   {QT_TR_NOOP("V.Smile Baby games folder..."), CONSOLE_VSMILEBABY},
+							   {QT_TR_NOOP("V.Flash games folder..."), CONSOLE_VFLASH}};
+
+				for (const auto& entry : folders)
+				{
+					const Console console = entry.console;
+
+					menu.addAction(Mobile::Icon(Mobile::Glyph::Folder, 24), tr(entry.label), this,
+								   [this, console]()
+								   {
+									   LibraryView* view = console == CONSOLE_VSMILE	 ? m_vsmileView
+														   : console == CONSOLE_VSMILEBABY ? m_babyView
+																						  : m_vflashView;
+
+									   view->AddFolderFor(console);
+								   });
+				}
+				menu.addSeparator();
+				menu.addAction(Mobile::Icon(Mobile::Glyph::File, 24), tr("Open a game file..."), this,
+							   &MainWindow::OnOpenFile);
+				menu.exec(addButton->mapToGlobal(QPoint(addButton->width(), addButton->height())) -
+						  QPoint(menu.sizeHint().width(), 0));
+			});
+	connect(moreButton, &QToolButton::clicked, this,
+			[this, moreButton]()
+			{
+				QMenu menu(this);
+				const bool covers = SettingsManager::Instance().LibraryViewMode() == "covers";
+
+				menu.addAction(Mobile::Icon(Mobile::Glyph::Refresh, 24), tr("Rescan games"), this, &MainWindow::RescanAll);
+				menu.addAction(Mobile::Icon(covers ? Mobile::Glyph::List : Mobile::Glyph::Grid, 24),
+							   covers ? tr("Show as a list") : tr("Show covers"), this,
+							   [this, covers]()
+							   {
+								   SettingsManager::Instance().SetLibraryViewMode(covers ? "list" : "covers");
+								   OnLookChanged();
+							   });
+				menu.addSeparator();
+				menu.addAction(tr("Run homebrew..."), this, &MainWindow::OnRunHomebrew);
+				menu.addAction(tr("Boot V.Flash (V.Smile Pro) BIOS"), this,
+							   [this]() { m_coreBridge->LaunchBootBios(this); });
+				menu.addAction(tr("Disc File System..."), this, &MainWindow::OnDiscFileSystem);
+				menu.addAction(tr("RetroAchievements..."), this,
+							   [this]()
+							   {
+								   RaDialog dialog(this);
+								   dialog.exec();
+							   });
+				menu.addSeparator();
+				menu.addAction(tr("Open-source licenses"), this,
+							   [this]()
+							   {
+								   LicensesDialog dialog(LicensesDialog::OpenSource, this);
+								   dialog.exec();
+							   });
+				menu.addAction(tr("Compatibility"), this,
+							   []() { QDesktopServices::openUrl(QUrl("https://fodsoft.com/vdream/compatibility")); });
+				menu.addAction(tr("About V.Dream..."), this, &MainWindow::OnAbout);
+				menu.exec(moreButton->mapToGlobal(QPoint(moreButton->width(), moreButton->height())) -
+						  QPoint(menu.sizeHint().width(), 0));
+			});
+}
+#endif
 
 /* Shown while a game runs in this window: graphics API, picture size with its multiplier, and the FPS. */
 void MainWindow::BuildStatusBar()
@@ -386,6 +576,8 @@ void MainWindow::UpdateEmulationActions()
 {
 	const bool embedded = m_coreBridge->IsEmbeddedGame();
 
+	if (m_openShortcut)
+		m_openShortcut->setEnabled(!embedded && !m_coreBridge->IsRunning());
 	m_pauseAction->setEnabled(embedded);
 	m_resetAction->setEnabled(embedded);
 	/* the game starts before its window is shown, so "running" alone is still false at this point */
@@ -585,7 +777,11 @@ static QString GameFilter()
 
 void MainWindow::OnOpenFile()
 {
-	const QString path = QFileDialog::getOpenFileName(this, tr("Open ROM"), QString(), GameFilter());
+	OpenRomPath(FilePicker::File(this, tr("Open ROM"), QString(), GameFilter()));
+}
+
+void MainWindow::OpenRomPath(const QString& path)
+{
 	Console console;
 
 	if (path.isEmpty() || !AskConsole(path, false, &console))
@@ -593,9 +789,44 @@ void MainWindow::OnOpenFile()
 	m_coreBridge->LaunchGame(console, path, this, false, true);
 }
 
+bool MainWindow::LibraryIdle() const
+{
+	return (m_pages->currentIndex() == 0 && !m_coreBridge->IsRunning() && !m_coreBridge->IsEmbeddedGame() &&
+			!QApplication::activeModalWidget());
+}
+
+/* A game file dropped on the library opens like "Open ROM..." would: it asks which console, then runs. */
+void MainWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+	if (LibraryIdle() && event->mimeData()->hasUrls())
+		for (const QUrl& url : event->mimeData()->urls())
+			if (url.isLocalFile() && QFileInfo(url.toLocalFile()).isFile())
+			{
+				event->acceptProposedAction();
+				return;
+			}
+	QMainWindow::dragEnterEvent(event);
+}
+
+void MainWindow::dropEvent(QDropEvent* event)
+{
+	if (LibraryIdle() && event->mimeData()->hasUrls())
+		for (const QUrl& url : event->mimeData()->urls())
+			if (url.isLocalFile() && QFileInfo(url.toLocalFile()).isFile())
+			{
+				const QString path = url.toLocalFile();
+
+				event->acceptProposedAction();
+				/* after the drop is over: the question about the console must not run inside the drag */
+				QTimer::singleShot(0, this, [this, path]() { OpenRomPath(path); });
+				return;
+			}
+	QMainWindow::dropEvent(event);
+}
+
 void MainWindow::OnRunHomebrew()
 {
-	const QString path = QFileDialog::getOpenFileName(this, tr("Run Homebrew"), QString(), GameFilter());
+	const QString path = FilePicker::File(this, tr("Run Homebrew"), QString(), GameFilter());
 	Console console;
 
 	if (path.isEmpty() || !AskConsole(path, true, &console))
@@ -734,6 +965,11 @@ void MainWindow::OnGameStopped()
 	setWindowTitle(tr("V.Dream"));
 	m_pages->setCurrentIndex(0);
 	UpdateEmulationActions();
+#ifdef Q_OS_ANDROID
+	/* the system bars come back with the library */
+	showMaximized();
+	Mobile::SystemBars();
+#endif
 }
 
 void MainWindow::OnEmbeddedSurface(QWidget* surface)
@@ -741,12 +977,19 @@ void MainWindow::OnEmbeddedSurface(QWidget* surface)
 	if (m_pages->indexOf(surface) < 0)
 		m_pages->addWidget(surface);
 	m_pages->setCurrentWidget(surface);
+#ifdef Q_OS_ANDROID
+	/* the game takes the whole screen, over the system bars too */
+	showFullScreen();
+#else
 	statusBar()->show();
+#endif
 }
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+#ifndef Q_OS_ANDROID
 	SettingsManager::Instance().SetWindowGeometry(saveGeometry());
+#endif
 	SettingsManager::Instance().Sync();
 	m_coreBridge->Stop();
 	QMainWindow::closeEvent(event);

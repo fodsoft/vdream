@@ -1642,7 +1642,7 @@ void EmbeddedGameWidget::RefreshMenuCover()
 						   : m_console == CONSOLE_VSMILEBABY ? "vsmilebaby.png"
 															 : "vsmile.png";
 
-		image			  = QImage(QCoreApplication::applicationDirPath() + "/assets/img/" + file);
+		image			  = QImage(AppPaths::AssetDir() + "/img/" + file);
 		m_menuCoverIsIcon = true;
 	}
 	if (image.isNull())

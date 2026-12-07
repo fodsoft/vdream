@@ -279,7 +279,8 @@ void Updater::AskRelease(UpdateInfo info)
 								score += installer ? 3 : (archive ? 2 : 0);
 							if (name.contains("core"))
 								score -= 30; /* the core alone, without the interface */
-							if (name.contains("debug") || name.contains("symbols") || name.endsWith(".sha256"))
+							if (name.contains("debug") || name.contains("symbols") || name.endsWith(".sha256") ||
+							name.endsWith(".flatpak"))
 								score -= 20;
 							if (score > best)
 							{
@@ -490,7 +491,7 @@ bool Updater_ApplyPackage(const QString& package, const QString& installDir, QSt
 		{
 			if (error)
 				*error = QObject::tr("The program folder is write protected. Update with the installer package "
-									 "(vdream-x.y.z-windows.exe) instead of the portable zip.");
+									 "(vdream-x.y.z-windows-installer.exe) instead of the portable zip.");
 			return false;
 		}
 		probe.remove();

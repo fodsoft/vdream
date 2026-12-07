@@ -29,6 +29,22 @@ if (TARGET_WINDOWS AND WINDEPLOYQT)
 		endif()
 	endforeach()
 	file(WRITE "${BIN_DIR}/qt.conf" "[Paths]\nPlugins = plugins\n")
+
+	# What windeployqt copies and V.Dream never loads (about half of the package):
+	#  - opengl32sw.dll (a software OpenGL, 20 MB), the Direct3D / DXC shader compilers: the interface is
+	#    Qt Widgets on the raster engine and the emulated GPUs bring their own OpenGL / Vulkan / D3D code;
+	#  - the PDF and SVG image plugins and the two Qt modules they drag in: the pictures are PNG, JPEG, GIF, ICO;
+	#  - FFmpeg (five DLLs and a plugin, some 30 MB) when Qt's own Windows media backend is deployed too:
+	#    Qt Multimedia is only used to play the emulator's audio, which both backends do the same way
+	#    (main.cpp selects the Windows one). Without that backend FFmpeg stays.
+	file(REMOVE "${BIN_DIR}/opengl32sw.dll" "${BIN_DIR}/D3Dcompiler_47.dll" "${BIN_DIR}/dxcompiler.dll"
+		"${BIN_DIR}/dxil.dll" "${BIN_DIR}/Qt6Pdf.dll" "${BIN_DIR}/Qt6Svg.dll"
+		"${BIN_DIR}/plugins/imageformats/qpdf.dll" "${BIN_DIR}/plugins/imageformats/qsvg.dll")
+	if (EXISTS "${BIN_DIR}/plugins/multimedia/windowsmediaplugin.dll")
+		file(GLOB _ffmpeg "${BIN_DIR}/avcodec-*.dll" "${BIN_DIR}/avformat-*.dll" "${BIN_DIR}/avutil-*.dll"
+			"${BIN_DIR}/swresample-*.dll" "${BIN_DIR}/swscale-*.dll")
+		file(REMOVE ${_ffmpeg} "${BIN_DIR}/plugins/multimedia/ffmpegmediaplugin.dll")
+	endif()
 elseif (QT_PLUGIN_DIR)
 	foreach (_plugin ${_plugin_dirs})
 		if (EXISTS "${QT_PLUGIN_DIR}/${_plugin}")

@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "library_view.h"
+#include "app_paths.h"
 #include "cover_delegate.h"
 #include "cover_store.h"
 #include "library_delegate.h"
 #include "library_model.h"
 #include "settings/settings_manager.h"
+#include "platform/android_storage.h"
+#include "platform/file_picker.h"
+#include "platform/mobile.h"
 #include "tools/game_shortcut.h"
 #include <QAction>
 #include <QEvent>
@@ -31,6 +35,7 @@
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QMouseEvent>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -111,6 +116,14 @@ LibraryView::LibraryView(Console console, QWidget* parent) : QWidget(parent), m_
 	toolbar->addWidget(m_scanLabel);
 	toolbar->addWidget(rescanButton);
 
+#ifdef Q_OS_ANDROID
+	/* the phone keeps the search box: the view, the rescan and the folders are in the app bar's menus */
+	for (QWidget* w : {static_cast<QWidget*>(m_listButton), static_cast<QWidget*>(m_coversButton),
+					   static_cast<QWidget*>(m_coverControls), static_cast<QWidget*>(m_recursiveBox),
+					   static_cast<QWidget*>(rescanButton)})
+		w->hide();
+#endif
+
 	m_listView = new QListView(this);
 	m_listView->setObjectName("GameList");
 	m_listView->setModel(m_proxyModel);
@@ -125,8 +138,34 @@ LibraryView::LibraryView(Console console, QWidget* parent) : QWidget(parent), m_
 	m_listView->setResizeMode(QListView::Adjust);
 	/* The grid is sized from the viewport, which is only final after the layout ran. */
 	m_listView->viewport()->installEventFilter(this);
+#ifdef Q_OS_ANDROID
+	/* a tap plays the game, a long press opens its menu */
+	Mobile::Touch(m_listView);
+	m_pressTimer = new QTimer(this);
+	m_pressTimer->setSingleShot(true);
+	m_pressTimer->setInterval(550);
+	connect(m_pressTimer, &QTimer::timeout, this,
+			[this]()
+			{
+				if (!m_listView->indexAt(m_pressPos).isValid())
+					return;
+				m_longPressed = true;
+				OnContextMenu(m_pressPos);
+			});
+	connect(m_listView, &QListView::clicked, this,
+			[this](const QModelIndex& index)
+			{
+				if (m_longPressed)
+				{
+					m_longPressed = false;
+					return;
+				}
+				OnItemActivated(index);
+			});
+#else
 	connect(m_listView, &QListView::activated, this, &LibraryView::OnItemActivated);
 	connect(m_listView, &QListView::doubleClicked, this, &LibraryView::OnItemActivated);
+#endif
 	connect(m_listView, &QWidget::customContextMenuRequested, this, &LibraryView::OnContextMenu);
 
 	/* A cover that finished loading repaints the grid; a broken one does not ask again. */
@@ -220,8 +259,8 @@ void LibraryView::BuildEmptyPage()
 void LibraryView::AddFolderFor(Console console)
 {
 	const QString start = SettingsManager::Instance().RomFolder(console);
-	const QString dir = QFileDialog::getExistingDirectory(
-   this, tr("Choose the %1 ROMs folder").arg(QString::fromUtf8(Console_Name(console))), start);
+	const QString dir = FilePicker::Folder(
+		this, tr("Choose the %1 ROMs folder").arg(QString::fromUtf8(Console_Name(console))), start);
 
 	if (dir.isEmpty())
 		return;
@@ -275,7 +314,7 @@ void LibraryView::UpdateEmptyState()
 		iconName = "vsmilebaby";
 	else if (m_console == CONSOLE_VFLASH)
 		iconName = "vflash";
-	m_emptyIcon->setPixmap(QPixmap(QCoreApplication::applicationDirPath() + "/assets/img/" + iconName + ".png"));
+	m_emptyIcon->setPixmap(QPixmap(AppPaths::AssetDir() + "/img/" + iconName + ".png"));
 	if (m_sourceModel->Scanning()) /* the answer is not in yet: no "add a folder" prompt */
 	{
 		m_emptyText->setText(tr("Looking for games..."));
@@ -286,6 +325,19 @@ void LibraryView::UpdateEmptyState()
 	m_emptyText->setText(m_console == CONSOLE_NONE
 							 ? tr("No games yet")
 							 : tr("No games yet for %1").arg(QString::fromUtf8(Console_Name(m_console))));
+
+	/* Android shows nothing outside the app's own folder until the user allows access to the files */
+	if (!AndroidStorage::HasAllFilesAccess())
+	{
+		QPushButton* allow = new QPushButton(tr("Allow access to files"), m_emptyButtons);
+
+		allow->setObjectName("Primary");
+		allow->setMinimumWidth(240);
+		connect(allow, &QPushButton::clicked, this, []() { AndroidStorage::RequestAllFilesAccess(); });
+		m_emptyButtonLayout->addWidget(allow);
+		m_emptyText->setText(tr("V.Dream needs access to your files to find the games on your storage, SD card or USB "
+								"drive."));
+	}
 
 	auto addButton = [this](const QString& text, Console console)
 	{
@@ -351,15 +403,17 @@ void LibraryView::OnContextMenu(const QPoint& pos)
 					   SettingsManager::Instance().Sync();
 					   emit TitlesChanged();
 				   });
+#ifndef Q_OS_ANDROID
 	menu.addAction(tr("Show in folder"), this,
 				   [entry]() { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(entry.filePath).absolutePath())); });
+#endif
 	menu.addAction(tr("Create shortcut..."), this,
 				   [this, entry]() { GameShortcut::Run(this, entry.title, entry.filePath, entry.console); });
 	menu.addSeparator();
 	menu.addAction(tr("Set %1 cover...").arg(CoverStore::ShapeName(shape)), this,
 				   [this, entry, shape]()
 				   {
-					   const QString file = QFileDialog::getOpenFileName(
+					   const QString file = FilePicker::File(
 						   this, tr("Choose a cover for %1").arg(entry.title), QString(),
 						   tr("Pictures (*.png *.jpg *.jpeg *.webp *.bmp)"));
 					   QString error;
@@ -417,7 +471,7 @@ void LibraryView::ApplyLookFromSettings()
 
 	m_coverDelegate->SetShape(square ? CoverStore::Square : CoverStore::Vertical);
 	m_coverDelegate->SetRadius(s.CoverRadius());
-	m_coverControls->setVisible(covers);
+	m_coverControls->setVisible(covers && !Mobile::Enabled());
 
 	if (covers)
 	{
@@ -471,8 +525,8 @@ void LibraryView::resizeEvent(QResizeEvent* event)
 {
 	QWidget::resizeEvent(event);
 	/* Below this width the cover sliders would crowd the search box. */
-	m_coverControls->setVisible(m_coversMode && width() > 760);
-	m_recursiveBox->setVisible(width() > 520);
+	m_coverControls->setVisible(m_coversMode && width() > 760 && !Mobile::Enabled());
+	m_recursiveBox->setVisible(width() > 520 && !Mobile::Enabled());
 	UpdateLayoutForSize();
 }
 
@@ -480,8 +534,23 @@ bool LibraryView::eventFilter(QObject* watched, QEvent* event)
 {
 	if (watched == m_listView->viewport() && event->type() == QEvent::Resize && m_coversMode)
 		QMetaObject::invokeMethod(this, &LibraryView::UpdateLayoutForSize, Qt::QueuedConnection);
+#ifdef Q_OS_ANDROID
+	else if (watched == m_listView->viewport() && event->type() == QEvent::MouseButtonPress)
+	{
+		m_longPressed = false;
+		m_pressPos	  = static_cast<QMouseEvent*>(event)->position().toPoint();
+		m_pressTimer->start();
+	}
+	else if (watched == m_listView->viewport() && event->type() == QEvent::MouseButtonRelease)
+		m_pressTimer->stop();
+#endif
 	else if (watched == m_listView->viewport() && event->type() == QEvent::MouseMove)
 	{
+#ifdef Q_OS_ANDROID
+		/* a finger that moved is scrolling, not pressing */
+		if ((static_cast<QMouseEvent*>(event)->position().toPoint() - m_pressPos).manhattanLength() > 16)
+			m_pressTimer->stop();
+#endif
 		const QPoint pos = static_cast<QMouseEvent*>(event)->position().toPoint();
 
 		m_listView->viewport()->setCursor(m_listView->indexAt(pos).isValid() ? Qt::PointingHandCursor : Qt::ArrowCursor);

@@ -4,6 +4,7 @@
 #ifndef VDREAM_LIBRARY_VIEW_H
 #define VDREAM_LIBRARY_VIEW_H
 
+#include <QPoint>
 #include <QWidget>
 
 extern "C"
@@ -25,6 +26,7 @@ class QToolButton;
 class QStackedWidget;
 class QVBoxLayout;
 class QPushButton;
+class QTimer;
 
 /* One tab of the library: a toolbar (search, list / covers, cover shape, size,
  * corner radius, subfolders, refresh) over either the game list or the grid of
@@ -39,6 +41,8 @@ class LibraryView : public QWidget
 
 	void RescanLibrary();
 	void ReloadTitles();
+	/* Asks for a folder with games of this console and adds it to the ones that are scanned. */
+	void AddFolderFor(Console console);
 
   signals:
 	void GameLaunchRequested(const QString& filePath, Console console);
@@ -66,7 +70,6 @@ class LibraryView : public QWidget
 	void BuildEmptyPage();
 	void UpdateEmptyState();
 	void UpdateLayoutForSize();
-	void AddFolderFor(Console console);
 
 	Console m_console;
 	LibraryModel* m_sourceModel;
@@ -90,6 +93,11 @@ class LibraryView : public QWidget
 	QWidget* m_emptyButtons;
 	QVBoxLayout* m_emptyButtonLayout;
 	bool m_coversMode = false;
+
+	/* the phone: a press that lasts opens the game's menu instead of playing it */
+	QTimer* m_pressTimer = nullptr;
+	QPoint m_pressPos;
+	bool m_longPressed = false;
 };
 
 #endif

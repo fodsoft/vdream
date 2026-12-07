@@ -5,6 +5,7 @@
 #define VDREAM_SETTINGS_DIALOG_H
 
 #include <QDialog>
+#include <functional>
 #include <QHash>
 #include <QString>
 #include <QVector>
@@ -26,6 +27,7 @@ class QPushButton;
 class QVBoxLayout;
 class ControllerView;
 class QTabWidget;
+class QDialogButtonBox;
 
 /*
  * Edits both settings files. General (folders, launch mode, library) goes to
@@ -76,6 +78,10 @@ class SettingsDialog : public QDialog
 	void FillAdapters(int g);
 
 	QTabWidget* m_tabs = nullptr;
+#ifdef Q_OS_ANDROID
+	void BuildMobileLayout(QVBoxLayout* layout, QDialogButtonBox* buttons);
+	std::function<void(int)> m_openSection;
+#endif
 
 	QComboBox* m_launchMode				  = nullptr;
 	QListWidget* m_romFolders[CONSOLE_COUNT] = {};

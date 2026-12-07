@@ -4,14 +4,19 @@
 name: build
 
 # Every push and pull request builds and tests everything. Pushing a tag like v2.0.0
-# also publishes a GitHub release with:
-#   vdream-2.0.0-windows.exe                     the Windows installer (Program Files, data in %APPDATA%\VDream)
-#   vdream-2.0.0-windows-x64-portable.zip        the portable Windows build, settings beside the program
-#   vdream-2.0.0-windows-arm64-portable.zip      the same for Windows on ARM (experimental)
-#   vdream-2.0.0-windows-x86-core-portable.zip   the 32-bit core (vdcore) alone
-#   vdream-2.0.0-linux-x64.AppImage   the Linux build
-#   vdream-2.0.0-android.apk          the Android package
-# The Android App Bundle (.aab) is kept as a workflow artifact, not a release asset.
+# (it must start with v and match the version of CMakeLists.txt) also publishes a GitHub release with:
+#   vdream-2.0.0-windows-installer.exe             the Windows installer (Program Files, data in %APPDATA%\VDream)
+#   vdream-2.0.0-windows-x64-portable.zip          the portable Windows build, settings beside the program
+#   vdream-2.0.0-windows-arm64-portable.zip        the same for Windows on ARM (experimental)
+#   vdream-2.0.0-linux-x64.AppImage                the Linux build
+#   vdream-2.0.0-linux-x64.flatpak                 the Flatpak bundle
+#   vdream-2.0.0-android.apk                       the Android package
+#   vdcore-2.0.0-windows-x86-portable.zip          the core alone (no Qt interface): vdcore for 32-bit Windows,
+#   vdcore-2.0.0-windows-x64-portable.zip          64-bit Windows, Windows on ARM
+#   vdcore-2.0.0-windows-arm64-portable.zip
+#   vdcore-2.0.0-linux-x64-portable.tar.gz         and Linux
+# Kept as workflow artifacts only, not release assets: the Android App Bundle (.aab) and the WebAssembly
+# core module (vdreamcore.js + vdreamcore.wasm).
 on:
   push:
     branches: ['**']
@@ -78,6 +83,22 @@ jobs:
           name: vdream-linux-x64
           path: vdream-*-linux-x64.AppImage
           if-no-files-found: error
+      - name: Package size
+        run: |
+          ls -l vdream-*-linux-x64.AppImage
+          du -ah AppDir | sort -rh | head -n 20
+      # The core alone: the launcher links SDL3 and the core statically, so one file plus portable.txt runs.
+      - name: vdcore portable
+        run: |
+          dir=vdcore-${{ needs.version.outputs.version }}-linux-x64-portable
+          mkdir "$dir"
+          cp build/bin/vdcore build/bin/portable.txt "$dir"
+          tar -czf "$dir.tar.gz" "$dir"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdcore-linux-x64-portable
+          path: vdcore-*-portable.tar.gz
+          if-no-files-found: error
 
   windows:
     needs: version
@@ -89,7 +110,7 @@ jobs:
           - arch: x64
             qt_arch: win64_msvc2022_64
             cmake_arch: x64
-          # Qt 6 has no 32-bit Windows build: x86 ships the core (vdcore) only, see windows-x86.
+          # Qt 6 has no 32-bit Windows build: x86 ships the core (vdcore) only, see windows-core.
           - arch: arm64
             qt_arch: win64_msvc2022_arm64_cross_compiled
             cmake_arch: ARM64
@@ -128,18 +149,39 @@ jobs:
           Copy-Item -Path build/bin/* -Destination $dir -Recurse
           Get-ChildItem $dir -Recurse -File | Where-Object { $_.Extension -in '.pdb', '.ilk', '.exp', '.lib' } | Remove-Item
           Compress-Archive -Path $dir -DestinationPath "$dir.zip" -CompressionLevel Optimal
+      # What the package weighs, biggest files first (to see where the megabytes are)
+      - name: Package size
+        shell: pwsh
+        run: |
+          Get-ChildItem build/bin -Recurse -File | Sort-Object Length -Descending | Select-Object -First 20 |
+            ForEach-Object { '{0,8:N1} MB  {1}' -f ($_.Length / 1MB), $_.FullName.Substring((Resolve-Path build/bin).Path.Length + 1) }
+          Get-ChildItem vdream-*-portable.zip | ForEach-Object { '{0:N1} MB  {1}' -f ($_.Length / 1MB), $_.Name }
       - uses: actions/upload-artifact@v4
         with:
           name: vdream-win-${{ matrix.arch }}-portable
           path: vdream-*-portable.zip
           if-no-files-found: error
 
-  windows-x86:
+  # The core alone (vdcore, no Qt interface): Qt 6 has no 32-bit Windows build, so x86 only exists in this form;
+  # x64 and ARM64 get it too for people who want the launcher without the interface.
+  windows-core:
     needs: version
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            cmake_arch: Win32
+          - arch: x64
+            cmake_arch: x64
+          - arch: arm64
+            cmake_arch: ARM64
+            experimental: true
+    continue-on-error: ${{ matrix.experimental == true }}
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -A Win32 -DVDREAM_BUILD_GUI=OFF
+      - run: cmake -S . -B build -A ${{ matrix.cmake_arch }} -DVDREAM_BUILD_GUI=OFF
       - name: Build
         shell: pwsh
         run: |
@@ -147,24 +189,23 @@ jobs:
           $status = $LASTEXITCODE
           if ($status -ne 0) { ./.github/scripts/report-errors.ps1 build.log }
           exit $status
-      - run: ctest --test-dir build -C Release --output-on-failure
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vdream-core-win-x86
-          path: |
-            build/bin/vdcore.exe
-            build/bin/vdream.dll
+      # the ARM64 binaries cannot run on the x64 runner
+      - if: matrix.arch != 'arm64'
+        run: ctest --test-dir build -C Release --output-on-failure
       - name: Portable zip
         shell: pwsh
         run: |
-          $dir = "vdream-${{ needs.version.outputs.version }}-windows-x86-core-portable"
+          $dir = "vdcore-${{ needs.version.outputs.version }}-windows-${{ matrix.arch }}-portable"
           New-Item -ItemType Directory -Path $dir | Out-Null
-          Copy-Item build/bin/vdcore.exe, build/bin/vdream.dll, build/bin/portable.txt -Destination $dir
+          Copy-Item build/bin/vdcore.exe -Destination $dir
+          # the packaging step that writes portable.txt is skipped when cross compiling (ARM64)
+          if (Test-Path build/bin/portable.txt) { Copy-Item build/bin/portable.txt -Destination $dir }
+          else { Set-Content -Path "$dir/portable.txt" -Value "This file makes this copy of V.Dream portable: settings, roms, bios and saves stay in this folder." }
           Compress-Archive -Path $dir -DestinationPath "$dir.zip" -CompressionLevel Optimal
       - uses: actions/upload-artifact@v4
         with:
-          name: vdream-core-win-x86-portable
-          path: vdream-*-portable.zip
+          name: vdcore-win-${{ matrix.arch }}-portable
+          path: vdcore-*-portable.zip
           if-no-files-found: error
 
   windows-installer:
@@ -191,7 +232,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: vdream-windows-installer
-          path: installer/win/vdream-*-windows.exe
+          path: installer/win/vdream-*-windows-installer.exe
           if-no-files-found: error
 
   android:
@@ -329,26 +370,74 @@ jobs:
           path: vdream-*-android.aab
           if-no-files-found: error
 
+  flatpak:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Build
+        run: |
+          set +e
+          flatpak-builder --user --force-clean --disable-rofiles-fuse --install-deps-from=flathub \
+            --repo=flatpak-repo flatpak-build installer/linux/flatpak/com.fodsoft.VDream.yml 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          [ "$status" -eq 0 ] || bash .github/scripts/report-errors.sh build.log
+          exit "$status"
+      - name: Bundle
+        run: flatpak build-bundle flatpak-repo "vdream-${{ needs.version.outputs.version }}-linux-x64.flatpak" com.fodsoft.VDream
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-flatpak
+          path: vdream-*-linux-x64.flatpak
+          if-no-files-found: error
+
+  # The core as a WebAssembly module. A workflow artifact only: nothing in the release uses it.
+  wasm:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Configure
+        run: emcmake cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release -DVDREAM_BUILD_WASM=ON -DVDREAM_BUILD_GUI=OFF -DVDREAM_BUILD_TESTS=OFF
+      - name: Build
+        run: |
+          set +e
+          cmake --build build-wasm 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          [ "$status" -eq 0 ] || bash .github/scripts/report-errors.sh build.log
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdream-wasm
+          path: |
+            build-wasm/bin/vdreamcore.js
+            build-wasm/bin/vdreamcore.wasm
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [version, linux, windows, windows-x86, windows-installer, android]
+    needs: [version, linux, windows, windows-core, windows-installer, android, flatpak]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      # Everything that goes to the release lands in release/ (the .aab and the WebAssembly module do not).
       - uses: actions/download-artifact@v4
         with:
-          name: vdream-win-x64-portable
+          pattern: '*-portable'
           path: release
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: vdream-win-arm64-portable
-          path: release
-      - uses: actions/download-artifact@v4
-        with:
-          name: vdream-core-win-x86-portable
-          path: release
+          merge-multiple: true
       - uses: actions/download-artifact@v4
         with:
           name: vdream-windows-installer
@@ -359,15 +448,17 @@ jobs:
           path: release
       - uses: actions/download-artifact@v4
         with:
+          name: vdream-flatpak
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
           name: vdream-android-apk
           path: release
-      - name: Checksums
-        working-directory: release
-        run: sha256sum vdream-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - run: ls -l release
       - uses: softprops/action-gh-release@v2
         with:
           name: V.Dream ${{ needs.version.outputs.version }}
           generate_release_notes: true
           files: |
             release/vdream-*
-            release/SHA256SUMS.txt
+            release/vdcore-*

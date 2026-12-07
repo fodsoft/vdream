@@ -3,6 +3,7 @@
 
 #include "settings_manager.h"
 #include "app_paths.h"
+#include "platform/android_storage.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QCoreApplication>
@@ -37,6 +38,10 @@ QStringList SettingsManager::RomFolders(Console console) const
 	folders.removeAll(QString());
 	if (folders.isEmpty())
 		folders << m_settings.value("Paths/RomFolder." + key, fallback).toString();
+	/* A folder picked with the system's file chooser is saved as a content:// address (older versions
+	 * did this); it is the same folder as a path, which is what the core and the scanner read. */
+	for (QString& folder : folders)
+		folder = AndroidStorage::ToPath(folder);
 	return (folders);
 }
 
@@ -209,6 +214,9 @@ void SettingsManager::SetCheckUpdatesOnStartup(bool enabled)
 
 LaunchMode SettingsManager::CoreLaunchMode() const
 {
+#ifdef Q_OS_ANDROID
+	return (LaunchMode::EmbeddedInMainWindow); /* there is no vdcore to start as a process */
+#endif
 	return (m_settings.value("Frontend/LaunchMode", "embedded").toString() == "external"
 				? LaunchMode::ExternalProcess
 				: LaunchMode::EmbeddedInMainWindow);

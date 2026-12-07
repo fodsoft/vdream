@@ -11,6 +11,7 @@
 #include <QGuiApplication>
 #include <QStyleHints>
 #include "settings/settings_manager.h"
+#include "platform/mobile.h"
 
 #ifdef Q_OS_WIN
 #	include <dwmapi.h>
@@ -61,7 +62,14 @@ void ThemeManager::SetMode(const QString& mode)
 												  : s_mode == "light" ? Qt::ColorScheme::Light
 																	  : Qt::ColorScheme::Unknown);
 #endif
+#ifdef Q_OS_ANDROID
+	/* the phone has its own look: Fusion, the theme's palette, and a sheet of big touch targets */
+	Mobile::ApplyAppStyle();
+	qApp->setStyleSheet(Mobile::Stylesheet());
+	Mobile::SystemBars();
+#else
 	qApp->setStyleSheet(LoadStylesheet(IsDark() ? "theme_dark.qss" : "theme_light.qss"));
+#endif
 }
 
 void ThemeManager::ApplyAeroTheme()

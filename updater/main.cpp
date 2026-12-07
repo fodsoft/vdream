@@ -53,7 +53,7 @@ static int RunWindow(int argc, char** argv)
 	QApplication app(argc, argv);
 
 	QApplication::setApplicationName("V.Dream updater");
-	app.setWindowIcon(QIcon(QCoreApplication::applicationDirPath() + "/assets/desktop/icon/vdream.ico"));
+	app.setWindowIcon(QIcon(QCoreApplication::applicationDirPath() + "/assets/desktop/icon/vdupdater.ico"));
 
 	const QStringList args = app.arguments();
 	UpdaterWindow::Job job;

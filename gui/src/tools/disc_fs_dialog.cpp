@@ -13,7 +13,7 @@
 #include <QTemporaryFile>
 #include <QUrl>
 #include <QDir>
-#include <QFileDialog>
+#include "platform/file_picker.h"
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -154,7 +154,7 @@ DiscFsDialog::~DiscFsDialog()
 
 void DiscFsDialog::Browse()
 {
-	const QString file = QFileDialog::getOpenFileName(
+	const QString file = FilePicker::File(
 		this, tr("Open a V.Flash disc"), QString(),
 		tr("Discs (*.cue *.bin *.iso *.img *.chd *.zip *.7z *.rar *.tar *.gz *.xz);;All files (*)"));
 
@@ -380,7 +380,7 @@ bool DiscFsDialog::RunExtraction(const QString& sourceDir, const QString& destDi
 
 void DiscFsDialog::ExtractAll()
 {
-	const QString dest = QFileDialog::getExistingDirectory(this, tr("Extract everything to..."));
+	const QString dest = FilePicker::Folder(this, tr("Extract everything to..."));
 	int count     = 0;
 
 	if (dest.isEmpty())
@@ -395,7 +395,7 @@ void DiscFsDialog::ExtractAll()
 void DiscFsDialog::ExtractSelected()
 {
 	const QList<QTreeWidgetItem*> items = m_tree->selectedItems();
-	const QString dest = QFileDialog::getExistingDirectory(this, tr("Extract to..."));
+	const QString dest = FilePicker::Folder(this, tr("Extract to..."));
 	int total     = 0;
 
 	if (dest.isEmpty())
@@ -430,7 +430,7 @@ void DiscFsDialog::ExtractSelected()
 void DiscFsDialog::ExportIso()
 {
 	const QString suggested = QFileInfo(m_pathEdit->text()).completeBaseName() + QStringLiteral(".iso");
-	const QString file  = QFileDialog::getSaveFileName(this, tr("Export the data track as..."), suggested,
+	const QString file  = FilePicker::Save(this, tr("Export the data track as..."), suggested,
 															tr("ISO images (*.iso)"));
 
 	if (file.isEmpty())

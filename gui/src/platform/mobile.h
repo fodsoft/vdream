@@ -1,0 +1,70 @@
+// SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
+// SPDX-License-Identifier: GPL-3.0+
+
+#ifndef VDREAM_MOBILE_H
+#define VDREAM_MOBILE_H
+
+#include <QColor>
+#include <QIcon>
+#include <QString>
+
+class QAbstractScrollArea;
+class QWidget;
+
+/* What the phone version of the interface is made of: the colours, the vector icons (drawn in code, so they
+ * need no files and follow the theme), touch scrolling, and the fix-ups that make the desktop's dialogs fit a
+ * narrow screen. Only Android uses it; every function is harmless elsewhere. */
+namespace Mobile
+{
+constexpr bool Enabled()
+{
+#ifdef Q_OS_ANDROID
+	return (true);
+#else
+	return (false);
+#endif
+}
+
+struct Colors
+{
+	QColor bg, surface, raised, text, muted, accent, accentText, outline;
+};
+/* The light or the dark set, following the theme the user picked. */
+Colors Palette();
+
+enum class Glyph
+{
+	Add,
+	Settings,
+	More,
+	Search,
+	Back,
+	Up,
+	List,
+	Grid,
+	Refresh,
+	Folder,
+	File,
+	Close,
+	Check,
+	Chevron
+};
+QIcon Icon(Glyph glyph, const QColor& color, int size = 24);
+/* In the text colour of the current theme. */
+QIcon Icon(Glyph glyph, int size = 24);
+
+/* The style sheet of the phone look, with the colours of Palette() filled in. */
+QString Stylesheet();
+/* Fusion plus the palette: the parts a style sheet does not draw (check marks, arrows) take the theme too. */
+void ApplyAppStyle();
+/* Status and navigation bars of the system in the colours of the interface. */
+void SystemBars();
+
+/* Finger scrolling for a list, table or text. */
+void Touch(QAbstractScrollArea* area);
+/* Makes a dialog built for the desktop usable on a narrow screen: labels above their fields, fields that can
+ * shrink, finger scrolling everywhere. */
+void Adapt(QWidget* root);
+} // namespace Mobile
+
+#endif

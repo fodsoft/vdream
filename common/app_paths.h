@@ -29,6 +29,17 @@ inline QString InstallDir()
 	return (QCoreApplication::applicationDirPath());
 }
 
+/* assets/ (pictures, icons, touch art): a folder beside the program, except on Android, where the package has
+ * no folders and the same files are compiled into the app (gui/CMakeLists.txt, the ":/assets" resources). */
+inline QString AssetDir()
+{
+#ifdef Q_OS_ANDROID
+	return (QStringLiteral(":/assets"));
+#else
+	return (QCoreApplication::applicationDirPath() + QStringLiteral("/assets"));
+#endif
+}
+
 inline bool IsPortable()
 {
 	return (QFile::exists(InstallDir() + QStringLiteral("/portable.txt")));

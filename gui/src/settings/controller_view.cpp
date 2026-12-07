@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "controller_view.h"
+#include "app_paths.h"
 #include "input/key_names.h"
 
 #include <QAction>
@@ -61,7 +62,7 @@ QString ControllerView::ImagePath(Console console)
 	/* The V.Smile Baby picture is not drawn yet: its page shows a dash. */
 	if (console == CONSOLE_VSMILEBABY)
 		return QString();
-	return QCoreApplication::applicationDirPath() + "/assets/img/controllers/" +
+	return AppPaths::AssetDir() + "/img/controllers/" +
 		   (console == CONSOLE_VFLASH ? "vflash.png" : "vsmile.png");
 }
 

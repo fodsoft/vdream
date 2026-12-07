@@ -19,6 +19,10 @@ class LogHwInfoPanel;
 class DebuggerWindow;
 class CoreBridge;
 class QLabel;
+class QVBoxLayout;
+class QShortcut;
+class QDragEnterEvent;
+class QDropEvent;
 struct LaunchOptions;
 
 /*
@@ -64,6 +68,13 @@ class MainWindow : public QMainWindow
 
   private:
 	bool AskConsole(const QString& path, bool homebrew, Console* out);
+	void OpenRomPath(const QString& path);
+	/* The library is what is on screen and nothing is running: the moment a dropped file or Ctrl+O means "Open ROM". */
+	bool LibraryIdle() const;
+	void BuildMobileBar(QWidget* parent, QVBoxLayout* layout);
+#ifdef Q_OS_ANDROID
+	void StartAndroid();
+#endif
 	void BuildMenuBar();
 	void UpdateEmulationActions();
 	void BuildViewMenu();
@@ -73,6 +84,8 @@ class MainWindow : public QMainWindow
 	void RescanAll();
 	void OnTitlesChanged();
 	void closeEvent(QCloseEvent* event) override;
+	void dragEnterEvent(QDragEnterEvent* event) override;
+	void dropEvent(QDropEvent* event) override;
 
 	QStackedWidget* m_pages			 = nullptr; /* 0 = library, then the running game */
 	SystemSelectorBar* m_selectorBar = nullptr;
@@ -91,6 +104,7 @@ class MainWindow : public QMainWindow
 	QAction* m_pauseAction			= nullptr;
 	QAction* m_resetAction			= nullptr;
 	QAction* m_stopAction			= nullptr;
+	QShortcut* m_openShortcut		= nullptr;
 
 	QLabel* m_statusState	  = nullptr;
 	QLabel* m_statusApi		  = nullptr;

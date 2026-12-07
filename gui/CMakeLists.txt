@@ -32,6 +32,10 @@ set(VDREAM_GUI_SOURCES
 	src/library/system_selector_bar.cpp
 	src/settings/settings_manager.cpp
 	src/platform/device_orientation.cpp
+	src/platform/android_storage.cpp
+	src/platform/mobile.cpp
+	src/platform/file_picker.cpp
+	src/platform/storage_browser.cpp
 	src/settings/language.cpp
 	src/settings/settings_dialog.cpp
 	src/settings/controller_view.cpp
@@ -105,6 +109,29 @@ qt_add_resources(vdream licenses
 		resources/licenses/libarchive.txt
 		resources/licenses/libchdr.txt
 		resources/licenses/rcheevos.txt)
+
+# The style sheets are compiled in too: the program looks for the files beside itself first, and Android (which
+# has no such folder) only finds these.
+qt_add_resources(vdream themes
+	PREFIX "/theme"
+	BASE ${CMAKE_CURRENT_SOURCE_DIR}/src/theme
+	FILES
+		src/theme/theme_light.qss
+		src/theme/theme_dark.qss
+		src/theme/theme_mobile.qss)
+
+# Android has no folder next to the program for assets/ (icons, controller pictures): they go inside the app.
+if (ANDROID)
+	file(GLOB_RECURSE _vd_assets RELATIVE ${CMAKE_SOURCE_DIR}/assets ${CMAKE_SOURCE_DIR}/assets/*)
+	set(_vd_asset_files "")
+	foreach (_f ${_vd_assets})
+		list(APPEND _vd_asset_files ${CMAKE_SOURCE_DIR}/assets/${_f})
+	endforeach()
+	qt_add_resources(vdream assets
+		PREFIX "/assets"
+		BASE ${CMAKE_SOURCE_DIR}/assets
+		FILES ${_vd_asset_files})
+endif()
 
 # Placeholder touch art, compiled in so it also exists on Android. The controls are drawn in code
 # now, so the files are optional: a tree without them still configures.
@@ -216,6 +243,8 @@ endif()
 # Android packaging (touch input via VirtualGamepadWidget, log/hwinfo
 # panel compiled out -- see mainwindow.cpp's Q_OS_ANDROID guard).
 if (ANDROID)
+	# Target 34 on purpose: from 35 on, Android forces every window under the system bars, and the app draws its
+	# own top bar (gui/src/platform/mobile.cpp) and sets the bar colours itself.
 	# versionCode grows with the version: 2.1.3 -> 20103
 	math(EXPR VDREAM_ANDROID_VERSION_CODE "${VDream_VERSION_MAJOR} * 10000 + ${VDream_VERSION_MINOR} * 100 + ${VDream_VERSION_PATCH}")
 	set_target_properties(vdream PROPERTIES
@@ -225,7 +254,7 @@ if (ANDROID)
 		QT_ANDROID_VERSION_CODE ${VDREAM_ANDROID_VERSION_CODE}
 		QT_ANDROID_VERSION_NAME ${VDREAM_VERSION}
 		QT_ANDROID_MIN_SDK_VERSION 28
-		QT_ANDROID_TARGET_SDK_VERSION 35
+		QT_ANDROID_TARGET_SDK_VERSION 34
 		QT_ANDROID_EXTRA_LIBS $<TARGET_FILE:vdreamcore>
 	)
 endif()

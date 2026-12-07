@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "game_shortcut.h"
+#include "app_paths.h"
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -277,7 +278,7 @@ QString IconPath(Console console)
 					   : console == CONSOLE_VSMILEBABY ? "vsmilebaby.png"
 													   : "vsmile.png";
 
-	return (QCoreApplication::applicationDirPath() + "/assets/img/" + file);
+	return (AppPaths::AssetDir() + "/img/" + file);
 }
 
 QStringList Arguments(const Request& request)

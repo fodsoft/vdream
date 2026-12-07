@@ -1,0 +1,266 @@
+/* The phone look. The @tokens@ are the colours of Mobile::Palette(), filled in when the sheet is loaded. */
+
+QWidget {
+	color: @text@;
+	font-size: 15px;
+}
+QMainWindow, QDialog {
+	background: @bg@;
+}
+QLabel {
+	background: transparent;
+}
+QLabel#MobileTitle {
+	font-size: 20px;
+	font-weight: 700;
+}
+QLabel#MobilePath {
+	color: @muted@;
+	font-size: 13px;
+}
+QLabel#EmptyLibraryHint {
+	font-size: 17px;
+	font-weight: 600;
+}
+QLabel#ScanStatus {
+	color: @muted@;
+	font-size: 13px;
+}
+
+/* ---- buttons ---- */
+QPushButton {
+	background: @raised@;
+	border: none;
+	border-radius: 12px;
+	padding: 0 20px;
+	min-height: 46px;
+	font-weight: 600;
+}
+QPushButton:pressed {
+	background: @outline@;
+}
+QPushButton:disabled {
+	color: @muted@;
+}
+QPushButton#Primary, QPushButton:default {
+	background: @accent@;
+	color: @accentText@;
+}
+QPushButton#Primary:pressed, QPushButton:default:pressed {
+	background: @text@;
+	color: @bg@;
+}
+QToolButton {
+	background: transparent;
+	border: none;
+	border-radius: 12px;
+	padding: 8px;
+	min-width: 28px;
+	min-height: 28px;
+}
+QToolButton:pressed, QToolButton:checked {
+	background: @raised@;
+}
+
+/* ---- fields ---- */
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {
+	background: @surface@;
+	border: 1px solid @outline@;
+	border-radius: 10px;
+	padding: 6px 12px;
+	min-height: 30px;
+	selection-background-color: @accent@;
+	selection-color: @accentText@;
+}
+QComboBox QAbstractItemView {
+	background: @surface@;
+	border: 1px solid @outline@;
+	selection-background-color: @accent@;
+	selection-color: @accentText@;
+	outline: 0;
+}
+QCheckBox, QRadioButton {
+	spacing: 12px;
+	min-height: 40px;
+	background: transparent;
+}
+QCheckBox::indicator, QRadioButton::indicator {
+	width: 22px;
+	height: 22px;
+}
+QGroupBox {
+	background: @surface@;
+	border: none;
+	border-radius: 14px;
+	margin-top: 26px;
+	padding: 16px 12px 12px 12px;
+	font-weight: 700;
+}
+QGroupBox::title {
+	subcontrol-origin: margin;
+	subcontrol-position: top left;
+	left: 6px;
+	padding: 0 4px;
+	color: @muted@;
+}
+QSlider::groove:horizontal {
+	height: 6px;
+	background: @outline@;
+	border-radius: 3px;
+}
+QSlider::sub-page:horizontal {
+	background: @accent@;
+	border-radius: 3px;
+}
+QSlider::handle:horizontal {
+	background: @accent@;
+	width: 26px;
+	height: 26px;
+	margin: -10px 0;
+	border-radius: 13px;
+}
+
+/* ---- lists ---- */
+QListWidget, QTableWidget, QTreeWidget {
+	background: @surface@;
+	border: 1px solid @outline@;
+	border-radius: 12px;
+	outline: 0;
+}
+QListWidget::item {
+	padding: 10px 12px;
+	border-radius: 8px;
+}
+QListWidget::item:selected {
+	background: @accent@;
+	color: @accentText@;
+}
+QListView#GameList {
+	background: transparent;
+	border: none;
+}
+QHeaderView::section {
+	background: @raised@;
+	border: none;
+	padding: 8px;
+	font-weight: 600;
+}
+QTableWidget {
+	gridline-color: @outline@;
+}
+QScrollArea {
+	background: transparent;
+	border: none;
+}
+QScrollBar:vertical {
+	width: 6px;
+	background: transparent;
+	margin: 0;
+}
+QScrollBar::handle:vertical {
+	background: @outline@;
+	border-radius: 3px;
+	min-height: 40px;
+}
+QScrollBar:horizontal {
+	height: 6px;
+	background: transparent;
+	margin: 0;
+}
+QScrollBar::handle:horizontal {
+	background: @outline@;
+	border-radius: 3px;
+	min-width: 40px;
+}
+QScrollBar::add-line, QScrollBar::sub-line {
+	width: 0;
+	height: 0;
+}
+QScrollBar::add-page, QScrollBar::sub-page {
+	background: transparent;
+}
+
+/* ---- tabs ---- */
+QTabWidget::pane {
+	border: none;
+}
+QTabBar::tab {
+	background: transparent;
+	color: @muted@;
+	padding: 12px 16px;
+	border-bottom: 3px solid transparent;
+	font-weight: 600;
+}
+QTabBar::tab:selected {
+	color: @accent@;
+	border-bottom: 3px solid @accent@;
+}
+
+/* ---- menus and dialogs ---- */
+QMenu {
+	background: @surface@;
+	border: 1px solid @outline@;
+	border-radius: 14px;
+	padding: 8px;
+}
+QMenu::item {
+	padding: 14px 28px 14px 18px;
+	border-radius: 10px;
+	min-width: 190px;
+}
+QMenu::item:selected {
+	background: @raised@;
+}
+QMenu::item:disabled {
+	color: @muted@;
+}
+QMenu::separator {
+	height: 1px;
+	background: @outline@;
+	margin: 6px 10px;
+}
+QProgressBar {
+	background: @raised@;
+	border: none;
+	border-radius: 4px;
+	min-height: 8px;
+	max-height: 8px;
+	text-align: center;
+}
+QProgressBar::chunk {
+	background: @accent@;
+	border-radius: 4px;
+}
+QToolTip {
+	background: @surface@;
+	color: @text@;
+	border: 1px solid @outline@;
+}
+
+/* ---- the shell: top bar, bottom navigation ---- */
+QWidget#MobileTopBar {
+	background: @surface@;
+	border-bottom: 1px solid @outline@;
+}
+QWidget#SystemSelectorBar {
+	background: @surface@;
+	border-top: 1px solid @outline@;
+}
+QToolButton#SystemTabButton {
+	color: @muted@;
+	font-size: 12px;
+	font-weight: 600;
+	border-radius: 14px;
+	padding: 6px 2px;
+}
+QToolButton#SystemTabButton:checked {
+	color: @accent@;
+	background: @raised@;
+}
+QWidget#AccessBanner {
+	background: @raised@;
+	border-radius: 14px;
+}
+QWidget#EmptyCard {
+	background: transparent;
+}

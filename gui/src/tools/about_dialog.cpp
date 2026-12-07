@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "about_dialog.h"
+#include "app_paths.h"
 #include <QCoreApplication>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -32,7 +33,7 @@ QLabel* TextLabel(const QString& html, QWidget* parent)
 QLabel* ImageLabel(const QString& file, int width, int maxHeight, QWidget* parent)
 {
 	auto* label = new QLabel(parent);
-	QPixmap pixmap(QCoreApplication::applicationDirPath() + "/assets/img/" + file);
+	QPixmap pixmap(AppPaths::AssetDir() + "/img/" + file);
 
 	if (!pixmap.isNull())
 	{

@@ -1444,6 +1444,14 @@ Déjalo vacío para usar el nombre del archivo:</translation>
         <source>Checking games... %1</source>
         <translation>Comprobando juegos... %1</translation>
     </message>
+    <message>
+        <source>Allow access to files</source>
+        <translation>Permitir acceso a los archivos</translation>
+    </message>
+    <message>
+        <source>V.Dream needs access to your files to find the games on your storage, SD card or USB drive.</source>
+        <translation>V.Dream necesita acceso a tus archivos para encontrar los juegos del almacenamiento, la tarjeta SD o la unidad USB.</translation>
+    </message>
 </context>
 <context>
     <name>LicensesDialog</name>
@@ -1775,6 +1783,58 @@ Compílala con '%2'.</translation>
         <source>%1 modified and %2 missing out of the files V.Dream was built with. The emulator may not work correctly; rebuilding or reinstalling it fixes this.</source>
         <translation>%1 modificados y %2 ausentes de los archivos con los que se compiló V.Dream. Puede que el emulador no funcione correctamente; recompilarlo o reinstalarlo lo soluciona.</translation>
     </message>
+    <message>
+        <source>Your games</source>
+        <translation>Tus juegos</translation>
+    </message>
+    <message>
+        <source>To find the games on your phone, your SD card or a USB drive, V.Dream needs access to your files. It only reads the folders you choose and keeps its own saves.</source>
+        <translation>Para encontrar los juegos de tu teléfono, de la tarjeta SD o de una unidad USB, V.Dream necesita acceso a tus archivos. Solo lee las carpetas que elijas y guarda sus propias partidas.</translation>
+    </message>
+    <message>
+        <source>Allow access</source>
+        <translation>Permitir acceso</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Ahora no</translation>
+    </message>
+    <message>
+        <source>Add games</source>
+        <translation>Añadir juegos</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Más</translation>
+    </message>
+    <message>
+        <source>V.Smile games folder...</source>
+        <translation>Carpeta de juegos de V.Smile...</translation>
+    </message>
+    <message>
+        <source>V.Smile Baby games folder...</source>
+        <translation>Carpeta de juegos de V.Smile Baby...</translation>
+    </message>
+    <message>
+        <source>V.Flash games folder...</source>
+        <translation>Carpeta de juegos de V.Flash...</translation>
+    </message>
+    <message>
+        <source>Open a game file...</source>
+        <translation>Abrir un archivo de juego...</translation>
+    </message>
+    <message>
+        <source>Rescan games</source>
+        <translation>Volver a buscar juegos</translation>
+    </message>
+    <message>
+        <source>Show as a list</source>
+        <translation>Mostrar como lista</translation>
+    </message>
+    <message>
+        <source>Show covers</source>
+        <translation>Mostrar carátulas</translation>
+    </message>
 </context>
 <context>
     <name>ModelView</name>
@@ -2097,6 +2157,18 @@ Sin indicar consola, se deduce del archivo.|Utilisation : vdream [-vsmile|-vsmil
     <message>
         <source>This build cannot unpack archives.</source>
         <translation>Esta compilación no puede descomprimir archivos.</translation>
+    </message>
+    <message>
+        <source>Internal storage</source>
+        <translation>Almacenamiento interno</translation>
+    </message>
+    <message>
+        <source>SD card / USB drive (%1)</source>
+        <translation>Tarjeta SD / unidad USB (%1)</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Inicio</translation>
     </message>
 </context>
 <context>
@@ -2671,6 +2743,10 @@ Sin indicar consola, se deduce del archivo.|Utilisation : vdream [-vsmile|-vsmil
         <source>Each console has its own layout. To move, resize or fade individual controls, open the in-game menu (Esc, the Back button on Android, or the menu button on screen) and choose "Edit touch controls". To use your own art, drop PNG files named after the control (custom_Red.png, custom_Enter.png, custom_DPad.png...) in assets/mobile/touch/.</source>
         <translation>Cada consola tiene su propia disposición. Para mover, cambiar el tamaño o atenuar controles individuales, abre el menú del juego (Esc, el botón Atrás en Android o el botón de menú en pantalla) y elige «Editar controles táctiles». Para usar tu propio diseño, coloca archivos PNG con el nombre del control (custom_Red.png, custom_Enter.png, custom_DPad.png...) en assets/mobile/touch/.</translation>
     </message>
+    <message>
+        <source>Back</source>
+        <translation>Atrás</translation>
+    </message>
 </context>
 <context>
     <name>SystemSelectorBar</name>
@@ -2689,6 +2765,14 @@ Sin indicar consola, se deduce del archivo.|Utilisation : vdream [-vsmile|-vsmil
     <message>
         <source> All systems</source>
         <translation> Todos los sistemas</translation>
+    </message>
+    <message>
+        <source>Baby</source>
+        <translation>Baby</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Todos</translation>
     </message>
 </context>
 <context>
@@ -2839,6 +2923,41 @@ pero no se encontró vdupdater junto al programa, así que no se puede instalar 
     <message>
         <source>The game file could not be read.</source>
         <translation>No se pudo leer el archivo del juego.</translation>
+    </message>
+</context>
+<context>
+    <name>StorageBrowser</name>
+    <message>
+        <source>V.Dream needs access to all your files to read games and BIOS from your storage, SD card or USB drive.</source>
+        <translation>V.Dream necesita acceso a todos tus archivos para leer juegos y BIOS del almacenamiento, la tarjeta SD o la unidad USB.</translation>
+    </message>
+    <message>
+        <source>Allow access</source>
+        <translation>Permitir acceso</translation>
+    </message>
+    <message>
+        <source>Show all files</source>
+        <translation>Mostrar todos los archivos</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Use this folder</source>
+        <translation>Usar esta carpeta</translation>
+    </message>
+    <message>
+        <source>This folder cannot be read.</source>
+        <translation>No se puede leer esta carpeta.</translation>
+    </message>
+    <message>
+        <source>Nothing to show here.</source>
+        <translation>No hay nada que mostrar aquí.</translation>
+    </message>
+    <message>
+        <source>No folders here.</source>
+        <translation>No hay carpetas aquí.</translation>
     </message>
 </context>
 </TS>
