@@ -33,6 +33,7 @@ modules:
 
   - name: vdream
     buildsystem: cmake-ninja
+    builddir: true
     # zlib, xz, libarchive and libchdr are downloaded and built from source, like in every other build of
     # V.Dream (cmake/VDreamDeps.cmake), so this module needs the network while it builds.
     build-options:
