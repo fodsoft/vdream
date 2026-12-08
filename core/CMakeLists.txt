@@ -34,6 +34,7 @@ set(VDREAM_CORE_SOURCES
 	jit/common.c
 	jit/emit_x86.c
 	jit/emit_a64.c
+	jit/emit_none.c
 
 	vsmile/alarm.c
 	vsmile/baby.c

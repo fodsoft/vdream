@@ -23,10 +23,13 @@ modules:
       - -DCMAKE_BUILD_TYPE=Release
       - -DSDL_TESTS=OFF
       - -DSDL_EXAMPLES=OFF
+      # The runtime's PipeWire is newer than what SDL's PipeWire code was written for (it fails to compile);
+      # the sandbox hands the audio over through the PulseAudio socket anyway.
+      - -DSDL_PIPEWIRE=OFF
     sources:
       - type: git
         url: https://github.com/libsdl-org/SDL.git
-        tag: release-3.2.0
+        tag: release-3.2.30
 
   - name: vdream
     buildsystem: cmake-ninja
