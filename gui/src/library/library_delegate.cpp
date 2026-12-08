@@ -6,6 +6,7 @@
 #include "library_model.h"
 #include "theme/blue_style.h"
 #include "theme/theme_manager.h"
+#include "platform/mobile.h"
 #include <QCoreApplication>
 #include <QLocale>
 #include <QPainter>
@@ -14,7 +15,11 @@
 
 namespace
 {
+#ifdef Q_OS_ANDROID
+constexpr int kCardHeight = 80;
+#else
 constexpr int kCardHeight = 68;
+#endif
 constexpr int kIconSize	  = 44;
 
 } // namespace
@@ -54,6 +59,53 @@ void LibraryDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
 {
 	const bool selected = option.state & QStyle::State_Selected;
 	const bool hovered	= option.state & QStyle::State_MouseOver;
+
+#ifdef Q_OS_ANDROID
+	/* a flat card in the colours of the theme; a finger on it (the selection) shades it */
+	const Mobile::Colors colors = Mobile::Palette();
+	const QRect flat			= option.rect.adjusted(12, 5, -12, -5);
+	const int icon				= 48;
+	const QRect picture(flat.left() + 14, flat.top() + (flat.height() - icon) / 2, icon, icon);
+	const QRect words(picture.right() + 16, flat.top(), flat.right() - picture.right() - 30, flat.height());
+	QFont title = option.font;
+	QFont small = option.font;
+
+	title.setBold(true);
+	if (option.font.pixelSize() > 0)
+	{
+		title.setPixelSize(option.font.pixelSize() + 1);
+		small.setPixelSize(option.font.pixelSize() - 2);
+	}
+	else
+	{
+		title.setPointSizeF(option.font.pointSizeF() + 1);
+		small.setPointSizeF(option.font.pointSizeF() - 1.5);
+	}
+
+	painter->save();
+	painter->setRenderHint(QPainter::Antialiasing);
+	painter->setRenderHint(QPainter::SmoothPixmapTransform);
+	painter->setPen(Qt::NoPen);
+	painter->setBrush(selected ? colors.raised : colors.surface);
+	painter->drawRoundedRect(flat, 14, 14);
+	IconFor(index.data(LibraryModel::ConsoleRole).toInt()).paint(painter, picture);
+
+	const int half = words.height() / 2;
+
+	painter->setFont(title);
+	painter->setPen(colors.text);
+	painter->drawText(QRect(words.left(), words.top(), words.width(), half + 4), Qt::AlignBottom | Qt::AlignLeft,
+					  QFontMetrics(title).elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideRight,
+													 words.width()));
+	painter->setFont(small);
+	painter->setPen(colors.muted);
+	painter->drawText(QRect(words.left(), words.top() + half + 6, words.width(), half - 6), Qt::AlignTop | Qt::AlignLeft,
+					  QLocale().formattedDataSize(index.data(LibraryModel::SizeRole).toLongLong(), 1,
+												  QLocale::DataSizeTraditionalFormat));
+	painter->restore();
+	(void)hovered;
+	return;
+#endif
 	/* the glow needs a few pixels around the button */
 	const QRect card = option.rect.adjusted(7, 6, -7, -6);
 

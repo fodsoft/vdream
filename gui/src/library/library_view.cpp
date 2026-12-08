@@ -37,6 +37,7 @@
 #include <QMouseEvent>
 #include <QTimer>
 #include <QUrl>
+#include <functional>
 #include <QVBoxLayout>
 
 LibraryView::LibraryView(Console console, QWidget* parent) : QWidget(parent), m_console(console)
@@ -161,6 +162,7 @@ LibraryView::LibraryView(Console console, QWidget* parent) : QWidget(parent), m_
 					return;
 				}
 				OnItemActivated(index);
+				m_listView->clearSelection();
 			});
 #else
 	connect(m_listView, &QListView::activated, this, &LibraryView::OnItemActivated);
@@ -383,50 +385,74 @@ void LibraryView::OnContextMenu(const QPoint& pos)
 
 	const GameEntry entry = m_sourceModel->EntryAt(m_proxyModel->mapToSource(index).row());
 	const CoverStore::Shape shape = SettingsManager::Instance().CoverShape() == "square" ? CoverStore::Square : CoverStore::Vertical;
+
+	/* the same rows in a menu on the desktop and in a sheet from the bottom on the phone */
+	struct Row
+	{
+		QString text;
+		std::function<void()> run;
+		bool enabled   = true;
+		bool separator = false;
+	};
+	QList<Row> rows;
+
+	rows.append({tr("Play"), [this, entry]() { emit GameLaunchRequested(entry.filePath, entry.console); }});
+	rows.append({tr("Game Properties..."), [this, entry]() { emit GamePropertiesRequested(entry.filePath, entry.console); }});
+	rows.append({tr("Rename..."),
+				 [this, entry]()
+				 {
+					 bool ok			= false;
+					 const QString name = QInputDialog::getText(
+						 this, tr("Rename"),
+						 tr("Name shown in the library (the file keeps its name).\nLeave it empty to use the file name:"),
+						 QLineEdit::Normal, entry.title, &ok);
+
+					 if (!ok)
+						 return;
+					 SettingsManager::Instance().SetGameTitle(entry.filePath, name);
+					 SettingsManager::Instance().Sync();
+					 emit TitlesChanged();
+				 }});
+#ifndef Q_OS_ANDROID
+	rows.append({tr("Show in folder"),
+				 [entry]() { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(entry.filePath).absolutePath())); }});
+#endif
+	rows.append({tr("Create shortcut..."), [this, entry]() { GameShortcut::Run(this, entry.title, entry.filePath, entry.console); }});
+	rows.append({tr("Set %1 cover...").arg(CoverStore::ShapeName(shape)),
+				 [this, entry, shape]()
+				 {
+					 const QString file = FilePicker::File(this, tr("Choose a cover for %1").arg(entry.title), QString(),
+														   tr("Pictures (*.png *.jpg *.jpeg *.webp *.bmp)"));
+					 QString error;
+
+					 if (file.isEmpty())
+						 return;
+					 if (!CoverStore::Instance().SetCover(entry, shape, file, &error))
+						 QMessageBox::warning(this, tr("Cover not set"), error);
+				 },
+				 true, true});
+	rows.append({tr("Remove cover"), [entry, shape]() { CoverStore::Instance().RemoveCover(entry, shape); },
+				 !CoverStore::Instance().FindFile(entry, shape).isEmpty()});
+
+#ifdef Q_OS_ANDROID
+	QList<Mobile::SheetItem> items;
+
+	for (const Row& row : rows)
+		items.append({QIcon(), row.text, row.run, row.enabled, row.separator});
+	Mobile::Sheet(this, entry.title, items);
+#else
 	QMenu menu(this);
 
-	menu.addAction(tr("Play"), this, [this, entry]() { emit GameLaunchRequested(entry.filePath, entry.console); });
-	menu.addAction(tr("Game Properties..."), this,
-				   [this, entry]() { emit GamePropertiesRequested(entry.filePath, entry.console); });
-	menu.addAction(tr("Rename..."), this,
-				   [this, entry]()
-				   {
-					   bool ok			= false;
-					   const QString name = QInputDialog::getText(
-						   this, tr("Rename"),
-						   tr("Name shown in the library (the file keeps its name).\nLeave it empty to use the file name:"),
-						   QLineEdit::Normal, entry.title, &ok);
+	for (const Row& row : rows)
+	{
+		if (row.separator)
+			menu.addSeparator();
+		QAction* action = menu.addAction(row.text, this, row.run);
 
-					   if (!ok)
-						   return;
-					   SettingsManager::Instance().SetGameTitle(entry.filePath, name);
-					   SettingsManager::Instance().Sync();
-					   emit TitlesChanged();
-				   });
-#ifndef Q_OS_ANDROID
-	menu.addAction(tr("Show in folder"), this,
-				   [entry]() { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(entry.filePath).absolutePath())); });
-#endif
-	menu.addAction(tr("Create shortcut..."), this,
-				   [this, entry]() { GameShortcut::Run(this, entry.title, entry.filePath, entry.console); });
-	menu.addSeparator();
-	menu.addAction(tr("Set %1 cover...").arg(CoverStore::ShapeName(shape)), this,
-				   [this, entry, shape]()
-				   {
-					   const QString file = FilePicker::File(
-						   this, tr("Choose a cover for %1").arg(entry.title), QString(),
-						   tr("Pictures (*.png *.jpg *.jpeg *.webp *.bmp)"));
-					   QString error;
-
-					   if (file.isEmpty())
-						   return;
-					   if (!CoverStore::Instance().SetCover(entry, shape, file, &error))
-						   QMessageBox::warning(this, tr("Cover not set"), error);
-				   });
-	QAction* remove = menu.addAction(tr("Remove cover"), this,
-									 [entry, shape]() { CoverStore::Instance().RemoveCover(entry, shape); });
-	remove->setEnabled(!CoverStore::Instance().FindFile(entry, shape).isEmpty());
+		action->setEnabled(row.enabled);
+	}
 	menu.exec(m_listView->viewport()->mapToGlobal(pos));
+#endif
 }
 
 void LibraryView::SetRecursiveChecked(bool recursive)

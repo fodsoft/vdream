@@ -92,6 +92,20 @@ QToolButton* SystemSelectorBar::MakeTabButton(const QString& text, const QString
 	return (button);
 }
 
+void SystemSelectorBar::SetCompact(bool compact)
+{
+#ifdef Q_OS_ANDROID
+	for (QToolButton* button : findChildren<QToolButton*>(QStringLiteral("SystemTabButton"), Qt::FindDirectChildrenOnly))
+	{
+		button->setToolButtonStyle(compact ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonTextUnderIcon);
+		button->setMinimumHeight(compact ? 44 : 64);
+		button->setIconSize(compact ? QSize(24, 24) : QSize(30, 30));
+	}
+#else
+	Q_UNUSED(compact);
+#endif
+}
+
 Console SystemSelectorBar::CurrentSelection() const
 {
 	int id = m_group->checkedId();

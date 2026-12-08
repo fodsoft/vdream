@@ -1835,6 +1835,54 @@ Compílala con '%2'.</translation>
         <source>Show covers</source>
         <translation>Mostrar carátulas</translation>
     </message>
+    <message>
+        <source>V.Smile games folder</source>
+        <translation>Carpeta de juegos de V.Smile</translation>
+    </message>
+    <message>
+        <source>V.Smile Baby games folder</source>
+        <translation>Carpeta de juegos de V.Smile Baby</translation>
+    </message>
+    <message>
+        <source>V.Flash games folder</source>
+        <translation>Carpeta de juegos de V.Flash</translation>
+    </message>
+    <message>
+        <source>Open a game file</source>
+        <translation>Abrir un archivo de juego</translation>
+    </message>
+    <message>
+        <source>Run homebrew</source>
+        <translation>Ejecutar homebrew</translation>
+    </message>
+    <message>
+        <source>Stop the game that is running first, then open the file again.</source>
+        <translation>Detén primero el juego que se está ejecutando y vuelve a abrir el archivo.</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistema</translation>
+    </message>
+    <message>
+        <source>Vertical covers</source>
+        <translation>Carátulas verticales</translation>
+    </message>
+    <message>
+        <source>Square covers</source>
+        <translation>Carátulas cuadradas</translation>
+    </message>
+    <message>
+        <source>Small covers</source>
+        <translation>Carátulas pequeñas</translation>
+    </message>
+    <message>
+        <source>Medium covers</source>
+        <translation>Carátulas medianas</translation>
+    </message>
+    <message>
+        <source>Large covers</source>
+        <translation>Carátulas grandes</translation>
+    </message>
 </context>
 <context>
     <name>ModelView</name>
@@ -2169,6 +2217,42 @@ Sin indicar consola, se deduce del archivo.|Utilisation : vdream [-vsmile|-vsmil
     <message>
         <source>Home</source>
         <translation>Inicio</translation>
+    </message>
+    <message>
+        <source>Your games</source>
+        <translation>Tus juegos</translation>
+    </message>
+    <message>
+        <source>Allow access</source>
+        <translation>Permitir acceso</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Ahora no</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Open ROM</source>
+        <translation>Abrir ROM</translation>
+    </message>
+    <message>
+        <source>To read the games in that folder V.Dream needs access to your files.</source>
+        <translation>Para leer los juegos de esa carpeta, V.Dream necesita acceso a tus archivos.</translation>
+    </message>
+    <message>
+        <source>That place is not on the phone's storage, an SD card or a USB drive, so the games in it cannot be read. Choose a folder from one of them.</source>
+        <translation>Ese lugar no está en el almacenamiento del teléfono, una tarjeta SD o una unidad USB, así que no se pueden leer los juegos que haya. Elige una carpeta de alguno de ellos.</translation>
+    </message>
+    <message>
+        <source>Getting the file...</source>
+        <translation>Obteniendo el archivo...</translation>
+    </message>
+    <message>
+        <source>That file could not be read.</source>
+        <translation>No se pudo leer ese archivo.</translation>
     </message>
 </context>
 <context>
@@ -2747,6 +2831,18 @@ Sin indicar consola, se deduce del archivo.|Utilisation : vdream [-vsmile|-vsmil
         <source>Back</source>
         <translation>Atrás</translation>
     </message>
+    <message>
+        <source>Remove this folder</source>
+        <translation>Quitar esta carpeta</translation>
+    </message>
+    <message>
+        <source>Type a path...</source>
+        <translation>Escribir una ruta...</translation>
+    </message>
+    <message>
+        <source>Path of the folder:</source>
+        <translation>Ruta de la carpeta:</translation>
+    </message>
 </context>
 <context>
     <name>SystemSelectorBar</name>
@@ -2923,41 +3019,6 @@ pero no se encontró vdupdater junto al programa, así que no se puede instalar 
     <message>
         <source>The game file could not be read.</source>
         <translation>No se pudo leer el archivo del juego.</translation>
-    </message>
-</context>
-<context>
-    <name>StorageBrowser</name>
-    <message>
-        <source>V.Dream needs access to all your files to read games and BIOS from your storage, SD card or USB drive.</source>
-        <translation>V.Dream necesita acceso a todos tus archivos para leer juegos y BIOS del almacenamiento, la tarjeta SD o la unidad USB.</translation>
-    </message>
-    <message>
-        <source>Allow access</source>
-        <translation>Permitir acceso</translation>
-    </message>
-    <message>
-        <source>Show all files</source>
-        <translation>Mostrar todos los archivos</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancelar</translation>
-    </message>
-    <message>
-        <source>Use this folder</source>
-        <translation>Usar esta carpeta</translation>
-    </message>
-    <message>
-        <source>This folder cannot be read.</source>
-        <translation>No se puede leer esta carpeta.</translation>
-    </message>
-    <message>
-        <source>Nothing to show here.</source>
-        <translation>No hay nada que mostrar aquí.</translation>
-    </message>
-    <message>
-        <source>No folders here.</source>
-        <translation>No hay carpetas aquí.</translation>
     </message>
 </context>
 </TS>

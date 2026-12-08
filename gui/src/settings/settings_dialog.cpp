@@ -3,6 +3,7 @@
 
 #include "settings_dialog.h"
 #include "platform/device_orientation.h"
+#include "platform/android_storage.h"
 #include "platform/file_picker.h"
 #include "platform/mobile.h"
 #include "controller_view.h"
@@ -23,6 +24,8 @@ extern "C"
 #include <QIcon>
 #include <QListWidget>
 #include <QScrollArea>
+#include <QDir>
+#include <QInputDialog>
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QStyle>
@@ -361,8 +364,9 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent)
 /* A phone has no room for eight tabs: a list of sections, and a page with a back arrow for the one picked. */
 void SettingsDialog::BuildMobileLayout(QVBoxLayout* layout, QDialogButtonBox* buttons)
 {
-	/* the Hotkeys table (keyboard shortcuts) means nothing on a phone */
-	const int shown[] = {0, 1, 2, 3, 4, 6, 7};
+	/* Controls and Hotkeys are for keyboards and mice (assign a key by pressing it); the phone's own buttons
+	 * are in Touch */
+	const int shown[] = {0, 1, 2, 3, 6, 7};
 
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(0);
@@ -564,7 +568,41 @@ QWidget* SettingsDialog::BuildGeneralTab()
 				[this, c]() { qDeleteAll(m_romFolders[c]->selectedItems()); });
 		QVBoxLayout* buttons = new QVBoxLayout();
 		buttons->addWidget(addBtn);
+#ifdef Q_OS_ANDROID
+		/* A tap on a folder offers to remove it; the system's picker refuses the top of the storage and the
+		 * Download folder, so a path can be typed as well. */
+		removeBtn->hide();
+		m_romFolders[c]->setMaximumHeight(QWIDGETSIZE_MAX);
+		connect(m_romFolders[c], &QListWidget::itemClicked, this,
+				[this, c](QListWidgetItem* item)
+				{
+					const int row = m_romFolders[c]->row(item);
+
+					Mobile::Sheet(this, item->text(),
+								  {{Mobile::Icon(Mobile::Glyph::Close, 24), tr("Remove this folder"),
+									[this, c, row]() { delete m_romFolders[c]->takeItem(row); }}});
+				});
+		QPushButton* typeBtn = new QPushButton(tr("Type a path..."), roms);
+
+		connect(typeBtn, &QPushButton::clicked, this,
+				[this, c]()
+				{
+					bool ok			  = false;
+					const QString dir = QInputDialog::getText(this, tr("ROM folder"), tr("Path of the folder:"),
+															  QLineEdit::Normal, QStringLiteral("/storage/emulated/0/"), &ok)
+											.trimmed();
+
+					if (!ok || dir.isEmpty())
+						return;
+					if (!QDir(dir).exists() && !AndroidStorage::HasAllFilesAccess())
+						AndroidStorage::RequestAllFilesAccess();
+					if (m_romFolders[c]->findItems(dir, Qt::MatchExactly).isEmpty())
+						m_romFolders[c]->addItem(dir);
+				});
+		buttons->addWidget(typeBtn);
+#else
 		buttons->addWidget(removeBtn);
+#endif
 		buttons->addStretch(1);
 		QHBoxLayout* row = new QHBoxLayout();
 		row->addWidget(m_romFolders[c], 1);

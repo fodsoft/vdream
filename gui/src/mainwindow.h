@@ -69,6 +69,11 @@ class MainWindow : public QMainWindow
   private:
 	bool AskConsole(const QString& path, bool homebrew, Console* out);
 	void OpenRomPath(const QString& path);
+	/* What the system or another app asked to open: a file path, a file:// or a content:// address. */
+	void OpenExternal(const QString& location);
+	bool eventFilter(QObject* watched, QEvent* event) override;
+	QString m_externalLast;
+	qint64 m_externalAt = 0;
 	/* The library is what is on screen and nothing is running: the moment a dropped file or Ctrl+O means "Open ROM". */
 	bool LibraryIdle() const;
 	void BuildMobileBar(QWidget* parent, QVBoxLayout* layout);
@@ -84,6 +89,7 @@ class MainWindow : public QMainWindow
 	void RescanAll();
 	void OnTitlesChanged();
 	void closeEvent(QCloseEvent* event) override;
+	void resizeEvent(QResizeEvent* event) override;
 	void dragEnterEvent(QDragEnterEvent* event) override;
 	void dropEvent(QDropEvent* event) override;
 

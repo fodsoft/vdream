@@ -31,6 +31,8 @@ class SystemSelectorBar : public QWidget
 	explicit SystemSelectorBar(QWidget* parent = nullptr);
 
 	Console CurrentSelection() const;
+	/* The phone turned on its side: the tabs take less height (an icon beside the name). */
+	void SetCompact(bool compact);
 
   signals:
 	void SelectionChanged(Console console); // CONSOLE_NONE == "General"

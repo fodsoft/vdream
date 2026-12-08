@@ -1835,6 +1835,54 @@ Compilez-la avec '%2'.</translation>
         <source>Show covers</source>
         <translation>Afficher les jaquettes</translation>
     </message>
+    <message>
+        <source>V.Smile games folder</source>
+        <translation>Dossier des jeux V.Smile</translation>
+    </message>
+    <message>
+        <source>V.Smile Baby games folder</source>
+        <translation>Dossier des jeux V.Smile Baby</translation>
+    </message>
+    <message>
+        <source>V.Flash games folder</source>
+        <translation>Dossier des jeux V.Flash</translation>
+    </message>
+    <message>
+        <source>Open a game file</source>
+        <translation>Ouvrir un fichier de jeu</translation>
+    </message>
+    <message>
+        <source>Run homebrew</source>
+        <translation>Lancer un homebrew</translation>
+    </message>
+    <message>
+        <source>Stop the game that is running first, then open the file again.</source>
+        <translation>Arrêtez d’abord le jeu en cours, puis rouvrez le fichier.</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Système</translation>
+    </message>
+    <message>
+        <source>Vertical covers</source>
+        <translation>Jaquettes verticales</translation>
+    </message>
+    <message>
+        <source>Square covers</source>
+        <translation>Jaquettes carrées</translation>
+    </message>
+    <message>
+        <source>Small covers</source>
+        <translation>Petites jaquettes</translation>
+    </message>
+    <message>
+        <source>Medium covers</source>
+        <translation>Jaquettes moyennes</translation>
+    </message>
+    <message>
+        <source>Large covers</source>
+        <translation>Grandes jaquettes</translation>
+    </message>
 </context>
 <context>
     <name>ModelView</name>
@@ -2169,6 +2217,42 @@ Sans indication de console, elle est déduite du fichier.</translation>
     <message>
         <source>Home</source>
         <translation>Accueil</translation>
+    </message>
+    <message>
+        <source>Your games</source>
+        <translation>Vos jeux</translation>
+    </message>
+    <message>
+        <source>Allow access</source>
+        <translation>Autoriser l’accès</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Pas maintenant</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Open ROM</source>
+        <translation>Ouvrir une ROM</translation>
+    </message>
+    <message>
+        <source>To read the games in that folder V.Dream needs access to your files.</source>
+        <translation>Pour lire les jeux de ce dossier, V.Dream a besoin d’accéder à vos fichiers.</translation>
+    </message>
+    <message>
+        <source>That place is not on the phone's storage, an SD card or a USB drive, so the games in it cannot be read. Choose a folder from one of them.</source>
+        <translation>Cet emplacement n’est ni dans le stockage du téléphone, ni sur une carte SD, ni sur une clé USB : les jeux qu’il contient ne peuvent pas être lus. Choisissez un dossier de l’un d’eux.</translation>
+    </message>
+    <message>
+        <source>Getting the file...</source>
+        <translation>Récupération du fichier...</translation>
+    </message>
+    <message>
+        <source>That file could not be read.</source>
+        <translation>Ce fichier n’a pas pu être lu.</translation>
     </message>
 </context>
 <context>
@@ -2747,6 +2831,18 @@ Sans indication de console, elle est déduite du fichier.</translation>
         <source>Back</source>
         <translation>Retour</translation>
     </message>
+    <message>
+        <source>Remove this folder</source>
+        <translation>Retirer ce dossier</translation>
+    </message>
+    <message>
+        <source>Type a path...</source>
+        <translation>Saisir un chemin...</translation>
+    </message>
+    <message>
+        <source>Path of the folder:</source>
+        <translation>Chemin du dossier :</translation>
+    </message>
 </context>
 <context>
     <name>SystemSelectorBar</name>
@@ -2923,41 +3019,6 @@ mais vdupdater est introuvable à côté du programme ; il ne peut donc pas êtr
     <message>
         <source>The game file could not be read.</source>
         <translation>Le fichier du jeu n'a pas pu être lu.</translation>
-    </message>
-</context>
-<context>
-    <name>StorageBrowser</name>
-    <message>
-        <source>V.Dream needs access to all your files to read games and BIOS from your storage, SD card or USB drive.</source>
-        <translation>V.Dream a besoin d’accéder à tous vos fichiers pour lire les jeux et les BIOS du stockage, de la carte SD ou de la clé USB.</translation>
-    </message>
-    <message>
-        <source>Allow access</source>
-        <translation>Autoriser l’accès</translation>
-    </message>
-    <message>
-        <source>Show all files</source>
-        <translation>Afficher tous les fichiers</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Annuler</translation>
-    </message>
-    <message>
-        <source>Use this folder</source>
-        <translation>Utiliser ce dossier</translation>
-    </message>
-    <message>
-        <source>This folder cannot be read.</source>
-        <translation>Ce dossier ne peut pas être lu.</translation>
-    </message>
-    <message>
-        <source>Nothing to show here.</source>
-        <translation>Rien à afficher ici.</translation>
-    </message>
-    <message>
-        <source>No folders here.</source>
-        <translation>Aucun dossier ici.</translation>
     </message>
 </context>
 </TS>

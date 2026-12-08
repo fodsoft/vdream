@@ -4,20 +4,60 @@
 #include "file_picker.h"
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QRegularExpression>
+#include <QUrl>
 #ifdef Q_OS_ANDROID
 #	include "android_storage.h"
-#	include "storage_browser.h"
+#	include <QApplication>
+#	include <QMessageBox>
+#	include <QProgressDialog>
+#	include <QPushButton>
 #endif
 
 namespace FilePicker
 {
+#ifdef Q_OS_ANDROID
+namespace
+{
+/* Without "All files access" the folder is chosen but cannot be read: say why, and offer the switch. */
+void AskForAccess(QWidget* parent)
+{
+	if (AndroidStorage::HasAllFilesAccess())
+		return;
+
+	QMessageBox box(QMessageBox::Question, QObject::tr("Your games"),
+					QObject::tr("To read the games in that folder V.Dream needs access to your files."),
+					QMessageBox::NoButton, parent);
+	QPushButton* allow = box.addButton(QObject::tr("Allow access"), QMessageBox::AcceptRole);
+
+	box.addButton(QObject::tr("Not now"), QMessageBox::RejectRole);
+	box.exec();
+	if (box.clickedButton() == allow)
+		AndroidStorage::RequestAllFilesAccess();
+}
+} // namespace
+#endif
+
 QString Folder(QWidget* parent, const QString& title, const QString& start)
 {
 #ifdef Q_OS_ANDROID
-	StorageBrowser browser(StorageBrowser::Mode::Folder, title, AndroidStorage::ToPath(start), QStringList(), parent);
+	/* the system's own folder picker; it answers with a content:// address that names the folder */
+	Q_UNUSED(start);
+	const QString picked = QFileDialog::getExistingDirectory(parent, title, QString());
 
-	return (browser.exec() == QDialog::Accepted ? browser.Result() : QString());
+	if (picked.isEmpty())
+		return (QString());
+
+	const QString path = AndroidStorage::ToPath(picked);
+
+	if (path.startsWith(QLatin1String("content://")))
+	{
+		QMessageBox::warning(parent, title,
+							 QObject::tr("That place is not on the phone's storage, an SD card or a USB drive, so the "
+										 "games in it cannot be read. Choose a folder from one of them."));
+		return (QString());
+	}
+	AskForAccess(parent);
+	return (path);
 #else
 	return (QFileDialog::getExistingDirectory(parent, title, start));
 #endif
@@ -26,20 +66,50 @@ QString Folder(QWidget* parent, const QString& title, const QString& start)
 QString File(QWidget* parent, const QString& title, const QString& start, const QString& filter)
 {
 #ifdef Q_OS_ANDROID
-	/* "Games (*.bin *.chd);;All files (*)": the patterns of the first entry */
-	QStringList patterns;
-	const QRegularExpressionMatch match = QRegularExpression(QStringLiteral("\\(([^)]*)\\)")).match(filter);
+	/* The system's document picker. It filters by MIME type, which hides .bin and .chd files, so it is asked
+	 * to show everything. */
+	Q_UNUSED(start);
+	Q_UNUSED(filter);
+	const QString picked = QFileDialog::getOpenFileName(parent, title, QString(), QString());
 
-	if (match.hasMatch())
-		patterns = match.captured(1).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-	if (patterns == QStringList{QStringLiteral("*")})
-		patterns.clear();
+	if (picked.isEmpty())
+		return (QString());
 
-	StorageBrowser browser(StorageBrowser::Mode::File, title, AndroidStorage::ToPath(start), patterns, parent);
-
-	return (browser.exec() == QDialog::Accepted ? browser.Result() : QString());
+	return (Resolve(parent, picked));
 #else
 	return (QFileDialog::getOpenFileName(parent, title, start, filter));
+#endif
+}
+
+QString Resolve(QWidget* parent, const QString& location)
+{
+#ifdef Q_OS_ANDROID
+	QProgressDialog* progress = nullptr;
+	const QString path		  = AndroidStorage::ToLocalFile(location,
+															[&progress, parent](int percent)
+															{
+																if (!progress)
+																{
+																	progress = new QProgressDialog(
+																		QObject::tr("Getting the file..."),
+																		QObject::tr("Cancel"), 0, 100, parent);
+																	progress->setWindowModality(Qt::WindowModal);
+																	progress->setMinimumDuration(400);
+																}
+																progress->setValue(percent);
+																QApplication::processEvents();
+																return (!progress->wasCanceled());
+															});
+
+	delete progress;
+	if (path.isEmpty())
+		QMessageBox::warning(parent, QObject::tr("Open ROM"), QObject::tr("That file could not be read."));
+	return (path);
+#else
+	Q_UNUSED(parent);
+	const QUrl url(location);
+
+	return (url.isLocalFile() ? url.toLocalFile() : location);
 #endif
 }
 

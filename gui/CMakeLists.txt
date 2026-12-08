@@ -35,7 +35,6 @@ set(VDREAM_GUI_SOURCES
 	src/platform/android_storage.cpp
 	src/platform/mobile.cpp
 	src/platform/file_picker.cpp
-	src/platform/storage_browser.cpp
 	src/settings/language.cpp
 	src/settings/settings_dialog.cpp
 	src/settings/controller_view.cpp

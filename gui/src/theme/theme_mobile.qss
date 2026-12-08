@@ -14,10 +14,6 @@ QLabel#MobileTitle {
 	font-size: 20px;
 	font-weight: 700;
 }
-QLabel#MobilePath {
-	color: @muted@;
-	font-size: 13px;
-}
 QLabel#EmptyLibraryHint {
 	font-size: 17px;
 	font-weight: 600;
@@ -136,7 +132,7 @@ QListWidget::item:selected {
 	color: @accentText@;
 }
 QListView#GameList {
-	background: transparent;
+	background: @bg@;
 	border: none;
 }
 QHeaderView::section {
@@ -148,9 +144,14 @@ QHeaderView::section {
 QTableWidget {
 	gridline-color: @outline@;
 }
+/* Everything that scrolls paints a solid background: pixels that are not repainted under a moving, see-through
+ * widget stay on Android's surface and show up as trails. */
 QScrollArea {
-	background: transparent;
+	background: @bg@;
 	border: none;
+}
+QScrollArea > QWidget > QWidget {
+	background: @bg@;
 }
 QScrollBar:vertical {
 	width: 6px;
@@ -257,10 +258,38 @@ QToolButton#SystemTabButton:checked {
 	color: @accent@;
 	background: @raised@;
 }
-QWidget#AccessBanner {
-	background: @raised@;
-	border-radius: 14px;
-}
 QWidget#EmptyCard {
-	background: transparent;
+	background: @bg@;
+}
+
+/* ---- the sheet that rises from the bottom (Mobile::Sheet) ---- */
+QWidget#SheetPanel {
+	background: @surface@;
+	border-top-left-radius: 22px;
+	border-top-right-radius: 22px;
+	border-top: 1px solid @outline@;
+}
+QScrollArea#SheetScroll, QWidget#SheetBody {
+	background: @surface@;
+}
+QLabel#SheetTitle {
+	color: @muted@;
+	font-size: 13px;
+	font-weight: 700;
+	padding: 10px 24px 6px 24px;
+}
+QPushButton#SheetRow {
+	background: @surface@;
+	text-align: left;
+	padding: 0 24px;
+	min-height: 58px;
+	border-radius: 0;
+	font-weight: 500;
+}
+QPushButton#SheetRow:pressed {
+	background: @raised@;
+}
+QFrame#SheetLine {
+	background: @outline@;
+	margin: 4px 24px;
 }

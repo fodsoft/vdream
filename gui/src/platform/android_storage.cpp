@@ -3,7 +3,9 @@
 
 #include "android_storage.h"
 #include <QCoreApplication>
+#include "app_paths.h"
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QUrl>
@@ -205,5 +207,98 @@ QString ToPath(const QString& location)
 															  : QStringLiteral("/storage/") + volume;
 
 	return (QDir::cleanPath(root + QLatin1Char('/') + inside));
+}
+
+QString TakeIntentFile()
+{
+#ifdef Q_OS_ANDROID
+	const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+	const QJniObject intent	  = activity.isValid() ? activity.callObjectMethod("getIntent", "()Landroid/content/Intent;")
+												   : QJniObject();
+
+	if (!intent.isValid())
+		return (QString());
+
+	const QJniObject action = intent.callObjectMethod("getAction", "()Ljava/lang/String;");
+
+	if (!action.isValid() || action.toString() != QLatin1String("android.intent.action.VIEW"))
+		return (QString());
+
+	const QJniObject uri = intent.callObjectMethod("getData", "()Landroid/net/Uri;");
+
+	if (!uri.isValid())
+		return (QString());
+
+	const QString text = uri.callObjectMethod("toString", "()Ljava/lang/String;").toString();
+
+	/* taken: the next look at the intent finds nothing */
+	intent.callObjectMethod("setData", "(Landroid/net/Uri;)Landroid/content/Intent;", static_cast<jobject>(nullptr));
+	intent.callObjectMethod("setAction", "(Ljava/lang/String;)Landroid/content/Intent;",
+							static_cast<jstring>(nullptr));
+	QJniEnvironment().checkAndClearExceptions();
+	return (text);
+#else
+	return (QString());
+#endif
+}
+
+QString ToLocalFile(const QString& location, const std::function<bool(int)>& progress)
+{
+	const QString path = ToPath(location);
+
+	if (!path.startsWith(QLatin1String("content://")) && QFileInfo::exists(path))
+		return (path);
+	if (!location.startsWith(QLatin1String("content://")))
+		return (path);
+
+	QFile in(location);
+
+	if (!in.open(QIODevice::ReadOnly))
+		return (QString());
+
+	/* the display name decides the extension, which is how the core tells a disc from a cartridge */
+	QString name = QFileInfo(location).fileName();
+
+	if (!name.contains(QLatin1Char('.')))
+		name = QUrl(location).fileName();
+	name.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
+	if (name.isEmpty())
+		name = QStringLiteral("game");
+	if (!name.contains(QLatin1Char('.')))
+		name += QStringLiteral(".bin");
+
+	const QString folder = AppPaths::DataDir() + QStringLiteral("/imports");
+	const QString target = folder + QLatin1Char('/') + name;
+
+	QDir().mkpath(folder);
+	/* only the last file opened this way is kept */
+	for (const QFileInfo& old : QDir(folder).entryInfoList(QDir::Files))
+		QFile::remove(old.absoluteFilePath());
+
+	QFile out(target);
+
+	if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+		return (QString());
+
+	const qint64 total = in.size();
+	qint64 done		   = 0;
+	QByteArray chunk;
+
+	while (!(chunk = in.read(4 * 1024 * 1024)).isEmpty())
+	{
+		if (out.write(chunk) != chunk.size())
+		{
+			out.remove();
+			return (QString());
+		}
+		done += chunk.size();
+		if (progress && !progress(total > 0 ? int(done * 100 / total) : 0))
+		{
+			out.close();
+			QFile::remove(target);
+			return (QString());
+		}
+	}
+	return (target);
 }
 } // namespace AndroidStorage

@@ -5,15 +5,38 @@
 #include "theme/theme_manager.h"
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
+#include <QAbstractSlider>
+#include <QElapsedTimer>
+#include <QMouseEvent>
+#include <QPointer>
+#include <QScrollBar>
+#include <QTimer>
 #include <QApplication>
+#include <QAbstractButton>
+#include <QCheckBox>
+#include <QColorDialog>
+#include <QDialog>
+#include <QErrorMessage>
+#include <QFileDialog>
+#include <QFontDialog>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QProgressDialog>
 #include <QComboBox>
+#include <QFontMetrics>
+#include <QFrame>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QVBoxLayout>
+#include <QRadioButton>
 #include <QFile>
 #include <QFormLayout>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPalette>
 #include <QPixmap>
-#include <QScroller>
 #include <QStyleFactory>
 #include <QWidget>
 #include <cmath>
@@ -27,6 +50,575 @@ namespace Mobile
 namespace
 {
 constexpr qreal kPi = 3.14159265358979323846;
+
+/*
+ * Dragging the finger scrolls whatever list or page is under it.
+ *
+ * This replaces QScroller on purpose: its mouse mode holds the press back until it knows what the gesture is,
+ * which on a phone loses taps, and its overshoot moves the viewport past its edges, which leaves stale pixels
+ * behind on Android's surface (the "mirror" trail). Here the press goes through untouched, so a tap is a tap;
+ * only when the finger travels is the press cancelled and the scroll bars moved by hand.
+ *
+ * One filter on the application serves every scroll area that was marked with Touch(), whatever is inside it.
+ */
+class TouchScroller : public QObject
+{
+  public:
+	static TouchScroller& Instance()
+	{
+		static TouchScroller* scroller = new TouchScroller(qApp);
+
+		return (*scroller);
+	}
+
+	void Mark(QAbstractScrollArea* area) { area->setProperty("vdTouch", true); }
+
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		const QEvent::Type type = event->type();
+
+		if (m_sending || !watched->isWidgetType() ||
+			(type != QEvent::MouseButtonPress && type != QEvent::MouseMove && type != QEvent::MouseButtonRelease))
+			return (false);
+
+		QMouseEvent* mouse = static_cast<QMouseEvent*>(event);
+		QWidget* widget	   = static_cast<QWidget*>(watched);
+
+		if (type == QEvent::MouseButtonPress)
+			return (Press(widget, mouse));
+		if (type == QEvent::MouseMove)
+			return (Move(mouse));
+		return (Release(mouse));
+	}
+
+  private:
+	explicit TouchScroller(QObject* parent) : QObject(parent)
+	{
+		m_fling.setInterval(16);
+		connect(&m_fling, &QTimer::timeout, this, [this]() { Step(); });
+		qApp->installEventFilter(this);
+	}
+
+	/* The scroll areas, innermost first, whose viewport holds the widget. */
+	static QList<QPointer<QAbstractScrollArea>> AreasOf(QWidget* widget)
+	{
+		QList<QPointer<QAbstractScrollArea>> areas;
+
+		for (QWidget* w = widget; w; w = w->parentWidget())
+		{
+			auto* area = qobject_cast<QAbstractScrollArea*>(w->parentWidget());
+
+			if (area && area->viewport() == w && area->property("vdTouch").toBool())
+				areas.append(area);
+			if (w->isWindow())
+				break;
+		}
+		return (areas);
+	}
+
+	static bool Scrolls(QAbstractScrollArea* area, bool horizontal)
+	{
+		const QScrollBar* bar = horizontal ? area->horizontalScrollBar() : area->verticalScrollBar();
+
+		return (bar && bar->maximum() > bar->minimum());
+	}
+
+	bool Press(QWidget* widget, QMouseEvent* mouse)
+	{
+		if (mouse->button() != Qt::LeftButton)
+			return (false);
+		/* the same press is offered again to each parent, after a child ignored it */
+		if (m_target && !m_drag && mouse->globalPosition().toPoint() == m_press)
+			return (false);
+
+		/* a touch that lands on a flying list only stops it */
+		m_swallow = m_fling.isActive();
+		m_fling.stop();
+		m_target.clear();
+		m_deferred = false;
+		m_drag	   = false;
+
+		/* a slider is dragged by the finger itself, so it is never the page that moves */
+		for (QWidget* w = widget; w; w = w->parentWidget())
+			if (qobject_cast<QAbstractSlider*>(w))
+				return (false);
+
+		/* A combo box opens a popup window on the press, which Android places and routes touches to badly, and
+		 * which would open on every scroll that starts over it. Instead a tap opens a sheet (see Replay). */
+		QComboBox* combo = nullptr;
+
+		if (!m_swallow)
+			for (QWidget* w = widget; w && !w->isWindow(); w = w->parentWidget())
+				if (auto* found = qobject_cast<QComboBox*>(w))
+				{
+					if (found->isEnabled() && !found->isEditable())
+						combo = found;
+					break;
+				}
+
+		m_areas = AreasOf(widget);
+		if (m_areas.isEmpty() && !combo)
+			return (false);
+
+		m_target = widget;
+		m_press = m_last = mouse->globalPosition().toPoint();
+		m_clock.start();
+		m_lastTime = 0;
+		m_speed	   = 0;
+
+		if (combo)
+		{
+			m_deferred	  = true;
+			m_deferWidget = combo;
+			return (true);
+		}
+		return (m_swallow);
+	}
+
+	bool Move(QMouseEvent* mouse)
+	{
+		if (!m_target || !(mouse->buttons() & Qt::LeftButton))
+			return (false);
+
+		const QPoint now	= mouse->globalPosition().toPoint();
+		const QPoint total = now - m_press;
+
+		if (!m_drag)
+		{
+			if (total.manhattanLength() < kSlop)
+				return (m_swallow || m_deferred);
+
+			const bool horizontal = qAbs(total.x()) > qAbs(total.y());
+
+			m_area.clear();
+			for (const bool axis : {horizontal, !horizontal})
+			{
+				for (const auto& area : m_areas)
+					if (area && Scrolls(area, axis))
+					{
+						m_area	   = area;
+						m_horizontal = axis;
+						break;
+					}
+				if (m_area)
+					break;
+			}
+			if (!m_area)
+			{
+				/* nothing here scrolls: leave the press to the widget */
+				const bool held = m_swallow || m_deferred;
+
+				if (m_deferred)
+					Replay(false);
+				m_target.clear();
+				return (held);
+			}
+
+			m_drag = true;
+			CancelPress();
+			m_last = now;
+			return (true);
+		}
+
+		const qint64 time = m_clock.elapsed();
+		const QPoint step = now - m_last;
+		const int amount  = m_horizontal ? step.x() : step.y();
+
+		if (time > m_lastTime && amount != 0)
+		{
+			const qreal speed = amount * 1000.0 / qreal(time - m_lastTime);
+
+			m_speed = m_speed * 0.4 + speed * 0.6;
+		}
+		m_lastTime = time;
+		m_last	   = now;
+		Scroll(-amount);
+		return (true);
+	}
+
+	bool Release(QMouseEvent* mouse)
+	{
+		if (!m_target || mouse->button() != Qt::LeftButton)
+			return (false);
+
+		const bool dragged	= m_drag;
+		const bool swallow	= m_swallow;
+		const bool deferred = m_deferred;
+
+		m_drag	   = false;
+		m_swallow  = false;
+		m_deferred = false;
+		m_target.clear();
+
+		if (dragged)
+		{
+			/* a finger that waited before lifting is not throwing the list */
+			if (m_clock.elapsed() - m_lastTime > 90)
+				m_speed = 0;
+			if (qAbs(m_speed) > 150 && m_area)
+			{
+				m_flingSpeed = -m_speed;
+				m_remainder	 = 0;
+				m_flingClock.start();
+				m_fling.start();
+			}
+			return (true);
+		}
+		if (deferred)
+		{
+			Replay(true);
+			return (true);
+		}
+		return (swallow);
+	}
+
+	/* The press already reached the widget under the finger: tell it the touch went elsewhere. */
+	void CancelPress()
+	{
+		if (m_swallow || m_deferred || !m_target)
+			return;
+
+		QMouseEvent release(QEvent::MouseButtonRelease, QPointF(-10000, -10000), QPointF(-10000, -10000),
+							Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+
+		m_sending = true;
+		QCoreApplication::sendEvent(m_target, &release);
+		m_sending = false;
+		if (auto* view = qobject_cast<QAbstractItemView*>(m_area.data()))
+			view->clearSelection();
+	}
+
+	/* The combo box press that was held back: a tap shows its entries in a sheet, a scroll drops it. */
+	void Replay(bool tapped)
+	{
+		QComboBox* combo = qobject_cast<QComboBox*>(m_deferWidget.data());
+
+		m_deferWidget.clear();
+		if (!tapped || !combo)
+			return;
+
+		QList<SheetItem> items;
+		const QPointer<QComboBox> guard(combo);
+
+		for (int i = 0; i < combo->count(); i++)
+		{
+			const bool current = i == combo->currentIndex();
+			QIcon icon		   = combo->itemIcon(i);
+
+			if (icon.isNull() && current)
+				icon = Icon(Glyph::Check, Palette().accent);
+			items.append({icon, combo->itemText(i),
+						  [guard, i]()
+						  {
+							  if (!guard)
+								  return;
+							  guard->setCurrentIndex(i);
+							  QMetaObject::invokeMethod(guard.data(), "activated", Qt::DirectConnection, Q_ARG(int, i));
+						  },
+						  true, false});
+		}
+		Sheet(combo, QString(), items);
+	}
+
+	void Scroll(int amount)
+	{
+		if (!m_area)
+			return;
+		QScrollBar* bar = m_horizontal ? m_area->horizontalScrollBar() : m_area->verticalScrollBar();
+
+		if (bar)
+			bar->setValue(bar->value() + amount);
+	}
+
+	void Step()
+	{
+		if (!m_area)
+		{
+			m_fling.stop();
+			return;
+		}
+
+		const qreal dt = qMin<qint64>(m_flingClock.restart(), 50) / 1000.0;
+		QScrollBar* bar = m_horizontal ? m_area->horizontalScrollBar() : m_area->verticalScrollBar();
+
+		m_remainder += m_flingSpeed * dt;
+		m_flingSpeed *= std::pow(0.08, dt);
+
+		const int whole = int(m_remainder);
+
+		m_remainder -= whole;
+		if (whole != 0)
+		{
+			const int before = bar->value();
+
+			bar->setValue(before + whole);
+			/* the end of the list stops it dead */
+			if (bar->value() == before)
+				m_flingSpeed = 0;
+		}
+		if (qAbs(m_flingSpeed) < 40)
+			m_fling.stop();
+	}
+
+	static constexpr int kSlop = 14;
+
+	QTimer m_fling;
+	QElapsedTimer m_clock;
+	QElapsedTimer m_flingClock;
+	QList<QPointer<QAbstractScrollArea>> m_areas;
+	QPointer<QAbstractScrollArea> m_area;
+	QPointer<QWidget> m_target;
+	QPointer<QWidget> m_deferWidget;
+	QPoint m_press, m_last;
+	qint64 m_lastTime	 = 0;
+	qreal m_speed		 = 0;
+	qreal m_flingSpeed	 = 0;
+	qreal m_remainder	 = 0;
+	bool m_drag			 = false;
+	bool m_horizontal	 = false;
+	bool m_swallow		 = false;
+	bool m_deferred		 = false;
+	bool m_sending		 = false;
+};
+
+/*
+ * A check box cannot wrap its text, and the desktop's labels are long. The text is cut into lines that fit
+ * the width of the dialog (a line break in the text of a button is honoured by its size hint), again whenever
+ * the dialog changes size, for example when the phone is turned.
+ */
+class Rewrap : public QObject
+{
+  public:
+	explicit Rewrap(QWidget* root) : QObject(root), m_root(root)
+	{
+		root->installEventFilter(this);
+		Schedule();
+	}
+
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		if (watched == m_root && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
+			Schedule();
+		return (false);
+	}
+
+  private:
+	static QString Wrapped(const QString& text, const QFontMetrics& metrics, int width)
+	{
+		QString out, line;
+
+		for (const QString& word : text.split(QLatin1Char(' ')))
+		{
+			const QString joined = line.isEmpty() ? word : line + QLatin1Char(' ') + word;
+
+			if (!line.isEmpty() && metrics.horizontalAdvance(joined) > width)
+			{
+				out += line + QLatin1Char('\n');
+				line = word;
+			}
+			else
+				line = joined;
+		}
+		return (out + line);
+	}
+
+	void Schedule()
+	{
+		if (m_pending)
+			return;
+		m_pending = true;
+		QTimer::singleShot(0, this,
+						   [this]()
+						   {
+							   m_pending = false;
+							   Run();
+						   });
+	}
+
+	void Run()
+	{
+		for (QAbstractButton* button : m_root->findChildren<QAbstractButton*>())
+		{
+			if (!qobject_cast<QCheckBox*>(button) && !qobject_cast<QRadioButton*>(button))
+				continue;
+
+			QString full = button->property("vdText").toString();
+
+			if (full.isEmpty())
+			{
+				full = button->text();
+				button->setProperty("vdText", full);
+			}
+
+			/* the box, the gap after it and a margin on the right */
+			const int left	   = button->mapTo(m_root, QPoint(0, 0)).x();
+			const int width	   = qMax(120, m_root->width() - left - 22 - 12 - 24);
+			const QString text = Wrapped(full, button->fontMetrics(), width);
+
+			if (text != button->text())
+				button->setText(text);
+		}
+	}
+
+	QWidget* m_root;
+	bool m_pending = false;
+};
+
+/* Every dialog of the program was drawn for a desktop: when one is shown it is given the whole screen and the
+ * fix-ups of Adapt(). The small ones the system already sizes (messages, questions, progress) are left alone. */
+class DialogFixer : public QObject
+{
+  public:
+	static void Install()
+	{
+		static DialogFixer* fixer = new DialogFixer(qApp);
+
+		Q_UNUSED(fixer);
+	}
+
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		if (event->type() != QEvent::Show)
+			return (false);
+
+		auto* dialog = qobject_cast<QDialog*>(watched);
+
+		if (!dialog || dialog->property("vdAdapted").toBool() || qobject_cast<QMessageBox*>(dialog) ||
+			qobject_cast<QInputDialog*>(dialog) || qobject_cast<QProgressDialog*>(dialog) ||
+			qobject_cast<QFileDialog*>(dialog) || qobject_cast<QColorDialog*>(dialog) ||
+			qobject_cast<QFontDialog*>(dialog) || qobject_cast<QErrorMessage*>(dialog))
+			return (false);
+
+		Adapt(dialog);
+		dialog->setWindowState(Qt::WindowMaximized);
+		return (false);
+	}
+
+  private:
+	explicit DialogFixer(QObject* parent) : QObject(parent) { qApp->installEventFilter(this); }
+};
+
+/* The window dimmed by nothing and covered at the bottom by the panel: see Sheet(). */
+class SheetOverlay : public QWidget
+{
+  public:
+	SheetOverlay(QWidget* window, const QString& title, const QList<SheetItem>& items) : QWidget(window), m_window(window)
+	{
+		setFocusPolicy(Qt::StrongFocus);
+
+		m_panel = new QWidget(this);
+		m_panel->setObjectName("SheetPanel");
+		m_panel->setAttribute(Qt::WA_StyledBackground, true);
+
+		QVBoxLayout* outer = new QVBoxLayout(m_panel);
+
+		outer->setContentsMargins(0, 8, 0, 8);
+		outer->setSpacing(0);
+		if (!title.isEmpty())
+		{
+			m_title = new QLabel(title, m_panel);
+			m_title->setObjectName("SheetTitle");
+			outer->addWidget(m_title);
+		}
+
+		QScrollArea* scroll = new QScrollArea(m_panel);
+		m_body				= new QWidget();
+		QVBoxLayout* rows	= new QVBoxLayout(m_body);
+
+		scroll->setObjectName("SheetScroll");
+		scroll->setFrameShape(QFrame::NoFrame);
+		scroll->setWidgetResizable(true);
+		m_body->setObjectName("SheetBody");
+		m_body->setAttribute(Qt::WA_StyledBackground, true);
+		rows->setContentsMargins(0, 0, 0, 0);
+		rows->setSpacing(0);
+
+		for (const SheetItem& item : items)
+		{
+			if (item.separator)
+			{
+				QFrame* line = new QFrame(m_body);
+
+				line->setObjectName("SheetLine");
+				line->setFixedHeight(1);
+				rows->addWidget(line);
+			}
+
+			QPushButton* row = new QPushButton(item.icon, item.text, m_body);
+			const auto action = item.action;
+
+			row->setObjectName("SheetRow");
+			row->setIconSize(QSize(24, 24));
+			row->setEnabled(item.enabled);
+			connect(row, &QPushButton::clicked, this,
+					[this, action]()
+					{
+						QWidget* window = m_window;
+
+						Close();
+						/* once the sheet is gone: the action may open a dialog of its own */
+						if (action && window)
+							QTimer::singleShot(0, window, action);
+					});
+			rows->addWidget(row);
+		}
+		outer->addWidget(scroll, 1);
+		Touch(scroll);
+
+		window->installEventFilter(this);
+		Relayout();
+		show();
+		raise();
+		setFocus();
+	}
+
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		if (watched == m_window && event->type() == QEvent::Resize)
+			Relayout();
+		return (false);
+	}
+
+  protected:
+	void mousePressEvent(QMouseEvent*) override { Close(); }
+
+	void keyPressEvent(QKeyEvent* event) override
+	{
+		if (event->key() == Qt::Key_Back || event->key() == Qt::Key_Escape)
+			Close();
+		else
+			QWidget::keyPressEvent(event);
+	}
+
+  private:
+	void Close()
+	{
+		if (m_closed)
+			return;
+		m_closed = true;
+		hide();
+		deleteLater();
+	}
+
+	void Relayout()
+	{
+		setGeometry(m_window->rect());
+
+		const int width = qMin(this->width(), 640);
+		const int rows	= m_body->sizeHint().height();
+		const int title = m_title ? m_title->sizeHint().height() : 0;
+		const int fit	= rows + title + 16;
+		const int high	= qMin(fit, int(this->height() * 0.82));
+
+		m_panel->setGeometry((this->width() - width) / 2, this->height() - high, width, high);
+	}
+
+	QWidget* m_window;
+	QWidget* m_panel = nullptr;
+	QWidget* m_body	 = nullptr;
+	QLabel* m_title	 = nullptr;
+	bool m_closed	 = false;
+};
 }
 
 Colors Palette()
@@ -224,6 +816,7 @@ void ApplyAppStyle()
 		styled = true;
 		if (QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion")))
 			QApplication::setStyle(fusion);
+		DialogFixer::Install();
 	}
 
 	const Colors c = Palette();
@@ -245,6 +838,12 @@ void ApplyAppStyle()
 	palette.setColor(QPalette::Disabled, QPalette::WindowText, c.muted);
 	palette.setColor(QPalette::Disabled, QPalette::ButtonText, c.muted);
 	QApplication::setPalette(palette);
+}
+
+void Sheet(QWidget* from, const QString& title, const QList<SheetItem>& items)
+{
+	if (from && from->window())
+		new SheetOverlay(from->window(), title, items);
 }
 
 void SystemBars()
@@ -293,13 +892,17 @@ void Touch(QAbstractScrollArea* area)
 		view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 		view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
 	}
-	QScroller::grabGesture(area->viewport(), QScroller::LeftMouseButtonGesture);
+	/* the finger is the scroll bar */
+	area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	TouchScroller::Instance().Mark(area);
 }
 
 void Adapt(QWidget* root)
 {
-	if (!root)
+	if (!root || root->property("vdAdapted").toBool())
 		return;
+	root->setProperty("vdAdapted", true);
 	for (QFormLayout* form : root->findChildren<QFormLayout*>())
 	{
 		form->setRowWrapPolicy(QFormLayout::WrapAllRows);
@@ -311,7 +914,10 @@ void Adapt(QWidget* root)
 		combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 		combo->setMinimumContentsLength(8);
 	}
+	for (QLabel* label : root->findChildren<QLabel*>())
+		label->setWordWrap(true);
 	for (QAbstractScrollArea* area : root->findChildren<QAbstractScrollArea*>())
 		Touch(area);
+	new Rewrap(root);
 }
 } // namespace Mobile

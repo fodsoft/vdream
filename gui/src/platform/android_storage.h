@@ -5,6 +5,7 @@
 #define VDREAM_ANDROID_STORAGE_H
 
 #include <QList>
+#include <functional>
 #include <QString>
 
 /* Where the games are on an Android device, and the permission to read them. The core and the library read
@@ -30,6 +31,16 @@ void RequestAllFilesAccess();
 /* content://com.android.externalstorage.documents/tree/<volume>:<folder> -> the path of that folder.
  * Anything else comes back as it was. */
 QString ToPath(const QString& location);
+
+/* What the system's file picker answered, as a file the core can open. A document that lives on the storage
+ * becomes its path; one that has none (a cloud drive, an app's own provider) is copied into the app's folder
+ * first, and `progress` (percent in, false to cancel) is called while that happens. Empty when it failed or
+ * was cancelled. */
+/* The file another app asked V.Dream to open ("Open with"), once: the activity's intent is emptied when it is
+ * taken. Empty when there is none, and on every system but Android. */
+QString TakeIntentFile();
+
+QString ToLocalFile(const QString& location, const std::function<bool(int)>& progress = nullptr);
 } // namespace AndroidStorage
 
 #endif

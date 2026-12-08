@@ -37,6 +37,8 @@
 #include <QAction>
 #include <QStackedWidget>
 #include <QDockWidget>
+#include <QDateTime>
+#include <QFileOpenEvent>
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QInputDialog>
@@ -234,6 +236,7 @@ void MainWindow::BuildMenuBar()
 	menuBar()->hide();
 	StartAndroid();
 #endif
+	qApp->installEventFilter(this);
 }
 
 #ifdef Q_OS_ANDROID
@@ -252,6 +255,9 @@ void MainWindow::StartAndroid()
 				if (has && !had)
 					RescanAll();
 				had = has;
+
+				/* a file handed over while the app was running (the intent is looked at when it is in front again) */
+				OpenExternal(AndroidStorage::TakeIntentFile());
 			});
 	QTimer::singleShot(700, this,
 					   [this]()
@@ -259,6 +265,7 @@ void MainWindow::StartAndroid()
 						   QSettings store;
 
 						   Mobile::SystemBars();
+						   OpenExternal(AndroidStorage::TakeIntentFile());
 						   if (AndroidStorage::HasAllFilesAccess() || store.value("AskedForFiles", false).toBool())
 							   return;
 						   store.setValue("AskedForFiles", true);
@@ -465,74 +472,55 @@ void MainWindow::BuildMobileBar(QWidget* parent, QVBoxLayout* layout)
 
 	connect(settingsButton, &QToolButton::clicked, this, &MainWindow::OnOpenSettings);
 	connect(addButton, &QToolButton::clicked, this,
-			[this, addButton]()
+			[this]()
 			{
-				QMenu menu(this);
-				const struct
+				auto folder = [this](const QString& text, Console console, LibraryView* view)
 				{
-					const char* label;
-					Console console;
-				} folders[] = {{QT_TR_NOOP("V.Smile games folder..."), CONSOLE_VSMILE},
-							   {QT_TR_NOOP("V.Smile Baby games folder..."), CONSOLE_VSMILEBABY},
-							   {QT_TR_NOOP("V.Flash games folder..."), CONSOLE_VFLASH}};
+					return (Mobile::SheetItem{Mobile::Icon(Mobile::Glyph::Folder, 24), text,
+											  [console, view]() { view->AddFolderFor(console); }});
+				};
 
-				for (const auto& entry : folders)
-				{
-					const Console console = entry.console;
-
-					menu.addAction(Mobile::Icon(Mobile::Glyph::Folder, 24), tr(entry.label), this,
-								   [this, console]()
-								   {
-									   LibraryView* view = console == CONSOLE_VSMILE	 ? m_vsmileView
-														   : console == CONSOLE_VSMILEBABY ? m_babyView
-																						  : m_vflashView;
-
-									   view->AddFolderFor(console);
-								   });
-				}
-				menu.addSeparator();
-				menu.addAction(Mobile::Icon(Mobile::Glyph::File, 24), tr("Open a game file..."), this,
-							   &MainWindow::OnOpenFile);
-				menu.exec(addButton->mapToGlobal(QPoint(addButton->width(), addButton->height())) -
-						  QPoint(menu.sizeHint().width(), 0));
+				Mobile::Sheet(this, tr("Add games"),
+							  {folder(tr("V.Smile games folder"), CONSOLE_VSMILE, m_vsmileView),
+							   folder(tr("V.Smile Baby games folder"), CONSOLE_VSMILEBABY, m_babyView),
+							   folder(tr("V.Flash games folder"), CONSOLE_VFLASH, m_vflashView),
+							   {Mobile::Icon(Mobile::Glyph::File, 24), tr("Open a game file"), [this]() { OnOpenFile(); }, true,
+								true}});
 			});
 	connect(moreButton, &QToolButton::clicked, this,
-			[this, moreButton]()
+			[this]()
 			{
-				QMenu menu(this);
 				const bool covers = SettingsManager::Instance().LibraryViewMode() == "covers";
 
-				menu.addAction(Mobile::Icon(Mobile::Glyph::Refresh, 24), tr("Rescan games"), this, &MainWindow::RescanAll);
-				menu.addAction(Mobile::Icon(covers ? Mobile::Glyph::List : Mobile::Glyph::Grid, 24),
-							   covers ? tr("Show as a list") : tr("Show covers"), this,
-							   [this, covers]()
-							   {
-								   SettingsManager::Instance().SetLibraryViewMode(covers ? "list" : "covers");
-								   OnLookChanged();
-							   });
-				menu.addSeparator();
-				menu.addAction(tr("Run homebrew..."), this, &MainWindow::OnRunHomebrew);
-				menu.addAction(tr("Boot V.Flash (V.Smile Pro) BIOS"), this,
-							   [this]() { m_coreBridge->LaunchBootBios(this); });
-				menu.addAction(tr("Disc File System..."), this, &MainWindow::OnDiscFileSystem);
-				menu.addAction(tr("RetroAchievements..."), this,
-							   [this]()
-							   {
-								   RaDialog dialog(this);
-								   dialog.exec();
-							   });
-				menu.addSeparator();
-				menu.addAction(tr("Open-source licenses"), this,
-							   [this]()
-							   {
-								   LicensesDialog dialog(LicensesDialog::OpenSource, this);
-								   dialog.exec();
-							   });
-				menu.addAction(tr("Compatibility"), this,
-							   []() { QDesktopServices::openUrl(QUrl("https://fodsoft.com/vdream/compatibility")); });
-				menu.addAction(tr("About V.Dream..."), this, &MainWindow::OnAbout);
-				menu.exec(moreButton->mapToGlobal(QPoint(moreButton->width(), moreButton->height())) -
-						  QPoint(menu.sizeHint().width(), 0));
+				Mobile::Sheet(
+					this, tr("More"),
+					{{Mobile::Icon(Mobile::Glyph::Refresh, 24), tr("Rescan games"), [this]() { RescanAll(); }},
+					 {Mobile::Icon(covers ? Mobile::Glyph::List : Mobile::Glyph::Grid, 24),
+					  covers ? tr("Show as a list") : tr("Show covers"),
+					  [this, covers]()
+					  {
+						  SettingsManager::Instance().SetLibraryViewMode(covers ? "list" : "covers");
+						  OnLookChanged();
+					  }},
+					 {QIcon(), tr("Run homebrew"), [this]() { OnRunHomebrew(); }, true, true},
+					 {QIcon(), tr("Boot V.Flash (V.Smile Pro) BIOS"), [this]() { m_coreBridge->LaunchBootBios(this); }},
+					 {QIcon(), tr("Disc File System"), [this]() { OnDiscFileSystem(); }},
+					 {QIcon(), tr("RetroAchievements"),
+					  [this]()
+					  {
+						  RaDialog dialog(this);
+						  dialog.exec();
+					  }},
+					 {QIcon(), tr("Open-source licenses"),
+					  [this]()
+					  {
+						  LicensesDialog dialog(LicensesDialog::OpenSource, this);
+						  dialog.exec();
+					  },
+					  true, true},
+					 {QIcon(), tr("Compatibility"),
+					  []() { QDesktopServices::openUrl(QUrl("https://fodsoft.com/vdream/compatibility")); }},
+					 {QIcon(), tr("About V.Dream"), [this]() { OnAbout(); }}});
 			});
 }
 #endif
@@ -780,6 +768,41 @@ void MainWindow::OnOpenFile()
 	OpenRomPath(FilePicker::File(this, tr("Open ROM"), QString(), GameFilter()));
 }
 
+void MainWindow::OpenExternal(const QString& location)
+{
+	if (location.isEmpty())
+		return;
+
+	/* the system may announce the same file twice (the intent and the open event) */
+	const qint64 now = QDateTime::currentMSecsSinceEpoch();
+
+	if (location == m_externalLast && now - m_externalAt < 3000)
+		return;
+	m_externalLast = location;
+	m_externalAt   = now;
+
+	if (!LibraryIdle())
+	{
+		QMessageBox::information(this, tr("Open ROM"), tr("Stop the game that is running first, then open the file again."));
+		return;
+	}
+	OpenRomPath(FilePicker::Resolve(this, location));
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event)
+{
+	if (event->type() == QEvent::FileOpen)
+	{
+		const QUrl url = static_cast<QFileOpenEvent*>(event)->url();
+		const QString location = url.isLocalFile() ? url.toLocalFile() : url.toString();
+
+		/* after the event is over: the dialogs that follow must not run inside it */
+		QTimer::singleShot(0, this, [this, location]() { OpenExternal(location); });
+		return (true);
+	}
+	return (QMainWindow::eventFilter(watched, event));
+}
+
 void MainWindow::OpenRomPath(const QString& path)
 {
 	Console console;
@@ -806,6 +829,13 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 				return;
 			}
 	QMainWindow::dragEnterEvent(event);
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+	QMainWindow::resizeEvent(event);
+	if (m_selectorBar)
+		m_selectorBar->SetCompact(width() > height());
 }
 
 void MainWindow::dropEvent(QDropEvent* event)

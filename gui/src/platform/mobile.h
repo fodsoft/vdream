@@ -6,7 +6,9 @@
 
 #include <QColor>
 #include <QIcon>
+#include <QList>
 #include <QString>
+#include <functional>
 
 class QAbstractScrollArea;
 class QWidget;
@@ -59,6 +61,19 @@ QString Stylesheet();
 void ApplyAppStyle();
 /* Status and navigation bars of the system in the colours of the interface. */
 void SystemBars();
+
+/* A choice offered from the bottom of the window: rows of an icon and a text. It lives inside the window (not in a
+ * popup of its own, which Android places and routes touches to badly); a tap outside it or the back button
+ * closes it. */
+struct SheetItem
+{
+	QIcon icon;
+	QString text;
+	std::function<void()> action;
+	bool enabled   = true;
+	bool separator = false; /* a thin line above the row */
+};
+void Sheet(QWidget* from, const QString& title, const QList<SheetItem>& items);
 
 /* Finger scrolling for a list, table or text. */
 void Touch(QAbstractScrollArea* area);
