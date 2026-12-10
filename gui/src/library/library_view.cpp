@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "platform/dialogs.h"
 #include "library_view.h"
 #include "app_paths.h"
 #include "cover_delegate.h"
@@ -117,7 +118,7 @@ LibraryView::LibraryView(Console console, QWidget* parent) : QWidget(parent), m_
 	toolbar->addWidget(m_scanLabel);
 	toolbar->addWidget(rescanButton);
 
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* the phone keeps the search box: the view, the rescan and the folders are in the app bar's menus */
 	for (QWidget* w : {static_cast<QWidget*>(m_listButton), static_cast<QWidget*>(m_coversButton),
 					   static_cast<QWidget*>(m_coverControls), static_cast<QWidget*>(m_recursiveBox),
@@ -139,7 +140,7 @@ LibraryView::LibraryView(Console console, QWidget* parent) : QWidget(parent), m_
 	m_listView->setResizeMode(QListView::Adjust);
 	/* The grid is sized from the viewport, which is only final after the layout ran. */
 	m_listView->viewport()->installEventFilter(this);
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* a tap plays the game, a long press opens its menu */
 	Mobile::Touch(m_listView);
 	m_pressTimer = new QTimer(this);
@@ -402,7 +403,7 @@ void LibraryView::OnContextMenu(const QPoint& pos)
 				 [this, entry]()
 				 {
 					 bool ok			= false;
-					 const QString name = QInputDialog::getText(
+					 const QString name = Dialogs::GetText(
 						 this, tr("Rename"),
 						 tr("Name shown in the library (the file keeps its name).\nLeave it empty to use the file name:"),
 						 QLineEdit::Normal, entry.title, &ok);
@@ -413,7 +414,7 @@ void LibraryView::OnContextMenu(const QPoint& pos)
 					 SettingsManager::Instance().Sync();
 					 emit TitlesChanged();
 				 }});
-#ifndef Q_OS_ANDROID
+#ifndef VDREAM_MOBILE_UI
 	rows.append({tr("Show in folder"),
 				 [entry]() { QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(entry.filePath).absolutePath())); }});
 #endif
@@ -428,13 +429,13 @@ void LibraryView::OnContextMenu(const QPoint& pos)
 					 if (file.isEmpty())
 						 return;
 					 if (!CoverStore::Instance().SetCover(entry, shape, file, &error))
-						 QMessageBox::warning(this, tr("Cover not set"), error);
+						 Dialogs::Warning(this, tr("Cover not set"), error);
 				 },
 				 true, true});
 	rows.append({tr("Remove cover"), [entry, shape]() { CoverStore::Instance().RemoveCover(entry, shape); },
 				 !CoverStore::Instance().FindFile(entry, shape).isEmpty()});
 
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	QList<Mobile::SheetItem> items;
 
 	for (const Row& row : rows)
@@ -560,7 +561,7 @@ bool LibraryView::eventFilter(QObject* watched, QEvent* event)
 {
 	if (watched == m_listView->viewport() && event->type() == QEvent::Resize && m_coversMode)
 		QMetaObject::invokeMethod(this, &LibraryView::UpdateLayoutForSize, Qt::QueuedConnection);
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	else if (watched == m_listView->viewport() && event->type() == QEvent::MouseButtonPress)
 	{
 		m_longPressed = false;
@@ -572,7 +573,7 @@ bool LibraryView::eventFilter(QObject* watched, QEvent* event)
 #endif
 	else if (watched == m_listView->viewport() && event->type() == QEvent::MouseMove)
 	{
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 		/* a finger that moved is scrolling, not pressing */
 		if ((static_cast<QMouseEvent*>(event)->position().toPoint() - m_pressPos).manhattanLength() > 16)
 			m_pressTimer->stop();

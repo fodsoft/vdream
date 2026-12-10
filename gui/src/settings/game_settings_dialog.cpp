@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "platform/dialogs.h"
 #include "game_settings_dialog.h"
 #include "core_settings.h"
 #include "game_settings.h"
@@ -289,7 +290,7 @@ void GameSettingsDialog::OnAccept()
 	}
 	if (!GameSettings::Save(m_romPath, values))
 	{
-		QMessageBox::warning(this, tr("Game Properties"), tr("The game's settings could not be saved."));
+		Dialogs::Warning(this, tr("Game Properties"), tr("The game's settings could not be saved."));
 		return;
 	}
 	emit Saved();

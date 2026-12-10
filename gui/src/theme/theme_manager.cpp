@@ -62,7 +62,7 @@ void ThemeManager::SetMode(const QString& mode)
 												  : s_mode == "light" ? Qt::ColorScheme::Light
 																	  : Qt::ColorScheme::Unknown);
 #endif
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* the phone has its own look: Fusion, the theme's palette, and a sheet of big touch targets */
 	Mobile::ApplyAppStyle();
 	qApp->setStyleSheet(Mobile::Stylesheet());

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "platform/dialogs.h"
 #include "update_dialog.h"
 
 #ifdef VDREAM_HAVE_UPDATER
@@ -200,7 +201,7 @@ void UpdateDialog::OnDownloaded(bool ok, const QString& fileOrError)
 	m_bar->setValue(1000);
 	if (!Updater::LaunchInstaller(fileOrError, true))
 	{
-		QMessageBox::warning(this, tr("Update"),
+		Dialogs::Warning(this, tr("Update"),
 							 tr("The package was downloaded to:\n%1\n\nbut vdupdater was not found next to the program, "
 								"so it cannot be installed automatically.")
 								 .arg(fileOrError));

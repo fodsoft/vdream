@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "platform/dialogs.h"
 #include "settings_dialog.h"
 #include "platform/device_orientation.h"
 #include "platform/android_storage.h"
@@ -258,7 +259,7 @@ class BindingEditDialog : public QDialog
 						{
 							KeyCaptureDialog capture(m_b.Shown(), this);
 
-							if (capture.exec() == QDialog::Accepted)
+							if (Dialogs::Exec(&capture) == QDialog::Accepted)
 							{
 								m_b.key[i] = capture.Name();
 								Refresh();
@@ -347,7 +348,7 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent)
 	connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, this, &SettingsDialog::OnApply);
 
 	QVBoxLayout* layout = new QVBoxLayout(this);
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	BuildMobileLayout(layout, buttons);
 #else
 	QLabel* note = new QLabel(
@@ -360,7 +361,7 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent)
 #endif
 }
 
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 /* A phone has no room for eight tabs: a list of sections, and a page with a back arrow for the one picked. */
 void SettingsDialog::BuildMobileLayout(QVBoxLayout* layout, QDialogButtonBox* buttons)
 {
@@ -370,8 +371,20 @@ void SettingsDialog::BuildMobileLayout(QVBoxLayout* layout, QDialogButtonBox* bu
 
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(0);
-	buttons->button(QDialogButtonBox::Apply)->hide();
-	buttons->setContentsMargins(12, 8, 12, 8);
+	/* OK and Cancel are all a page needs; Apply is for a window that stays open beside the program */
+	QPushButton* apply = buttons->button(QDialogButtonBox::Apply);
+
+	buttons->removeButton(apply);
+	delete apply;
+	buttons->setContentsMargins(12, 8, 12, 12);
+	buttons->setCenterButtons(false);
+	for (QAbstractButton* button : buttons->buttons())
+	{
+		/* the desktop style's little pictures on the buttons are noise on a phone */
+		button->setIcon(QIcon());
+		button->setMinimumHeight(48);
+		button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	}
 
 	/* every page scrolls on its own */
 	for (int i = 0; i < m_tabs->count(); i++)
@@ -447,13 +460,23 @@ void SettingsDialog::BuildMobileLayout(QVBoxLayout* layout, QDialogButtonBox* bu
 			});
 	/* the achievements button of the main window lands straight on its page */
 	m_openSection = openSection;
+	m_goBack	  = [stack, title, this]()
+	{
+		if (stack->currentIndex() == 0)
+			return (false);
+		stack->setCurrentIndex(0);
+		title->setText(tr("Settings"));
+		return (true);
+	};
+	/* the page the dialog is shown in has no bar of its own: this dialog brings one */
+	setProperty("vdOwnBar", true);
 	setWindowState(Qt::WindowMaximized);
 }
 #endif
 
 void SettingsDialog::ShowAchievementsTab()
 {
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	m_openSection(m_achievementsTab);
 #else
 	m_tabs->setCurrentIndex(m_achievementsTab);
@@ -488,7 +511,7 @@ QWidget* SettingsDialog::BuildGeneralTab()
 		tr("The separate window supports every graphics option, the filters and the terminal debugger."));
 
 	QFormLayout* launchForm = new QFormLayout();
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* games always run inside the app's own window on the phone */
 	m_launchMode->hide();
 #else
@@ -512,13 +535,13 @@ QWidget* SettingsDialog::BuildGeneralTab()
 	m_language->addItem(QString::fromUtf8("Español (España)"), "es_ES");
 	m_language->addItem(QString::fromUtf8("Français (France)"), "fr_FR");
 	m_language->setCurrentIndex(qMax(0, m_language->findData(settings.Language())));
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	m_language->setToolTip(tr("Restart V.Dream to apply the language."));
 #else
 	m_language->setToolTip(tr("V.Dream restarts by itself to apply the language."));
 #endif
 	launchForm->addRow(tr("Language:"), m_language);
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	m_orientation = new QComboBox(page);
 	m_orientation->addItem(tr("Automatic (follow the device)"), "auto");
 	m_orientation->addItem(tr("Portrait"), "portrait");
@@ -568,7 +591,7 @@ QWidget* SettingsDialog::BuildGeneralTab()
 				[this, c]() { qDeleteAll(m_romFolders[c]->selectedItems()); });
 		QVBoxLayout* buttons = new QVBoxLayout();
 		buttons->addWidget(addBtn);
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 		/* A tap on a folder offers to remove it; the system's picker refuses the top of the storage and the
 		 * Download folder, so a path can be typed as well. */
 		removeBtn->hide();
@@ -588,7 +611,7 @@ QWidget* SettingsDialog::BuildGeneralTab()
 				[this, c]()
 				{
 					bool ok			  = false;
-					const QString dir = QInputDialog::getText(this, tr("ROM folder"), tr("Path of the folder:"),
+					const QString dir = Dialogs::GetText(this, tr("ROM folder"), tr("Path of the folder:"),
 															  QLineEdit::Normal, QStringLiteral("/storage/emulated/0/"), &ok)
 											.trimmed();
 
@@ -1175,7 +1198,7 @@ QWidget* SettingsDialog::BuildEmulationGroup(int g)
 
 void SettingsDialog::ShowBiosSettings()
 {
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	m_openSection(0);
 #else
 	m_tabs->setCurrentIndex(0);
@@ -1347,7 +1370,7 @@ void SettingsDialog::OnControllerButtonClicked(int index)
 		return;
 	BindingEditDialog dialog(m_controllerView->Bindings()[index], m_controllerView->CurrentDevice(), this);
 
-	if (dialog.exec() == QDialog::Accepted)
+	if (Dialogs::Exec(&dialog) == QDialog::Accepted)
 		m_controllerView->SetBinding(index, dialog.Result());
 }
 
@@ -1526,7 +1549,7 @@ void SettingsDialog::FillHotkeysTable()
 						HotkeyRow& r = m_hotkeyRows[at];
 						KeyCaptureDialog dialog(r.label, this);
 
-						if (dialog.exec() == QDialog::Accepted)
+						if (Dialogs::Exec(&dialog) == QDialog::Accepted)
 						{
 							r.keyText = dialog.Name();
 							SetChipText(r.key, r.keyText);
@@ -1538,7 +1561,7 @@ void SettingsDialog::FillHotkeysTable()
 						HotkeyRow& r = m_hotkeyRows[at];
 						PadComboDialog dialog(r.label, r.padText, this);
 
-						if (dialog.exec() == QDialog::Accepted)
+						if (Dialogs::Exec(&dialog) == QDialog::Accepted)
 						{
 							r.padText = dialog.Result();
 							SetChipText(r.pad, PadComboDialog::Pretty(r.padText));
@@ -1599,6 +1622,22 @@ void SettingsDialog::OnRestoreHotkeys()
 
 /* ------------------------------------------------------------------ Touch */
 
+#ifdef VDREAM_MOBILE_UI
+DeadZone::Values SettingsDialog::PendingDeadZone() const
+{
+	DeadZone::Values values;
+
+	if (!m_deadZoneOn)
+		return (values);
+	values.enabled = m_deadZoneOn->isChecked();
+	values.left	   = m_deadZoneSide[0]->value();
+	values.top	   = m_deadZoneSide[1]->value();
+	values.right   = m_deadZoneSide[2]->value();
+	values.bottom  = m_deadZoneSide[3]->value();
+	return (DeadZone::Clamped(values));
+}
+#endif
+
 QWidget* SettingsDialog::BuildTouchTab()
 {
 	SettingsManager& settings = SettingsManager::Instance();
@@ -1628,6 +1667,74 @@ QWidget* SettingsDialog::BuildTouchTab()
 	QPushButton* reset = new QPushButton(tr("Reset all touch layouts"), page);
 	connect(reset, &QPushButton::clicked, this, [this]() { m_resetTouchLayouts = true; });
 	form->addRow(QString(), reset);
+
+#ifdef VDREAM_MOBILE_UI
+	/* The part of the screen a clip-on controller covers (8BitDo, Razer Kishi, Backbone...): the app and the game
+	 * use what is left. */
+	const DeadZone::Values dead = DeadZone::Load();
+	const QString sides[4]		= {tr("Left:"), tr("Top:"), tr("Right:"), tr("Bottom:")};
+	const int saved[4]			= {dead.left, dead.top, dead.right, dead.bottom};
+
+	m_deadZoneOn = new QCheckBox(tr("Dead zone for a clip-on controller"), page);
+	m_deadZoneOn->setChecked(dead.enabled);
+	form->addRow(QString(), m_deadZoneOn);
+
+	QLabel* deadHelp = new QLabel(tr("Reserves the part of the screen that a controller attached to the phone covers. "
+									 "The interface and the games are shown only in the rest of the screen, as if the phone "
+									 "had less of it. The most you can reserve is %1% for each side and %2% for the two "
+									 "sides of an axis together.")
+									  .arg(DeadZone::kMaxSide)
+									  .arg(DeadZone::kMaxAxis),
+								  page);
+
+	deadHelp->setWordWrap(true);
+	form->addRow(QString(), deadHelp);
+	for (int i = 0; i < 4; i++)
+	{
+		QSlider* slider = new QSlider(Qt::Horizontal, page);
+		QLabel* value	= new QLabel(page);
+		QWidget* row	= new QWidget(page);
+		QHBoxLayout* h	= new QHBoxLayout(row);
+
+		slider->setRange(0, DeadZone::kMaxSide);
+		slider->setValue(saved[i]);
+		value->setMinimumWidth(48);
+		value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		h->setContentsMargins(0, 0, 0, 0);
+		h->addWidget(slider, 1);
+		h->addWidget(value);
+		form->addRow(sides[i], row);
+		m_deadZoneSide[i] = slider;
+
+		/* the two sides of an axis share the ceiling: the one being dragged gives way */
+		const int other = i ^ 2; /* left <-> right, top <-> bottom */
+
+		connect(slider, &QSlider::valueChanged, this,
+				[this, i, other, value](int v)
+				{
+					const int room = DeadZone::kMaxAxis - m_deadZoneSide[other]->value();
+
+					if (v > room)
+					{
+						m_deadZoneSide[i]->setValue(room);
+						return;
+					}
+					value->setText(QStringLiteral("%1%").arg(v));
+					emit DeadZoneChanged(PendingDeadZone());
+				});
+		value->setText(QStringLiteral("%1%").arg(saved[i]));
+	}
+	auto enableSides = [this](bool on)
+	{
+		for (QSlider* slider : m_deadZoneSide)
+			slider->setEnabled(on);
+		emit DeadZoneChanged(PendingDeadZone());
+	};
+
+	connect(m_deadZoneOn, &QCheckBox::toggled, this, enableSides);
+	for (QSlider* slider : m_deadZoneSide)
+		slider->setEnabled(dead.enabled);
+#endif
 
 	QLabel* help = new QLabel(
 		tr("Each console has its own layout. To move, resize or fade individual controls, open the in-game menu "
@@ -1681,6 +1788,9 @@ void SettingsDialog::OnApply()
 	settings.SetValue("Touch/Visibility", m_touchVisibility->currentData().toString());
 	settings.SetValue("Touch/DirectionControl", m_touchDirection->currentData().toString());
 	settings.SetValue("Touch/GlobalOpacity", m_touchOpacity->value() / 100.0);
+#ifdef VDREAM_MOBILE_UI
+	DeadZone::Save(PendingDeadZone());
+#endif
 	if (m_resetTouchLayouts)
 	{
 		for (Console c : kConsoles)

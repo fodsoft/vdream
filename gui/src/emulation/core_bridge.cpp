@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "platform/dialogs.h"
 #include "app_paths.h"
 #include "core_bridge.h"
 #include "embedded_game_widget.h"
@@ -27,7 +28,7 @@ namespace
 {
 void WarnUnknownGame(const QString& path, QWidget* parent)
 {
-	QMessageBox::warning(parent, QObject::tr("Game not recognized"),
+	Dialogs::Warning(parent, QObject::tr("Game not recognized"),
 						 QObject::tr("\"%1\" is not in the list of known games.\n\nIt will run anyway, but it may be a "
 									 "bad dump, a modified game or a game for another console, and it may not work "
 									 "correctly.")
@@ -126,7 +127,7 @@ void CoreBridge::LaunchExternalProcess(Console console, const QString& path, QWi
 	QString exePath = QCoreApplication::applicationDirPath() + "/" + exeName;
 	if (!QFile::exists(exePath))
 	{
-		QMessageBox::warning(parentWindow, QObject::tr("vdcore Not Found"),
+		Dialogs::Warning(parentWindow, QObject::tr("vdcore Not Found"),
 							 QObject::tr("Expected the standalone core executable at:\n%1").arg(exePath));
 		return;
 	}
@@ -177,7 +178,7 @@ void CoreBridge::LaunchExternalProcess(Console console, const QString& path, QWi
 							 const QStringList lines =
 								 QString::fromUtf8(m_externalProcess->readAll()).trimmed().split('\n');
 
-							 QMessageBox::warning(parentWindow, QObject::tr("The game could not be started"),
+							 Dialogs::Warning(parentWindow, QObject::tr("The game could not be started"),
 												  lines.mid(qMax(0, lines.size() - 8)).join('\n'));
 						 }
 						 if (m_externalStatusWidget)
@@ -196,6 +197,7 @@ void CoreBridge::EnsureEmbeddedWidget(QWidget* parentWindow)
 	m_embeddedWidget = new EmbeddedGameWidget(parentWindow);
 	QObject::connect(m_embeddedWidget, &EmbeddedGameWidget::StopRequested, this, &CoreBridge::Stop);
 	QObject::connect(m_embeddedWidget, &EmbeddedGameWidget::SettingsRequested, this, &CoreBridge::SettingsRequested);
+	QObject::connect(m_embeddedWidget, &EmbeddedGameWidget::DebuggerRequested, this, &CoreBridge::DebuggerRequested);
 	QObject::connect(m_embeddedWidget, &EmbeddedGameWidget::GamePropertiesRequested, this,
 					 &CoreBridge::GamePropertiesRequested);
 	QObject::connect(m_embeddedWidget, &EmbeddedGameWidget::StatusChanged, this, &CoreBridge::StatusChanged);
@@ -221,7 +223,7 @@ void CoreBridge::ShowStartError(CoreStatus status, const QString& what, QWidget*
 		anyway = box.addButton(QObject::tr("Run anyway (homebrew)"), QMessageBox::ActionRole);
 	if (noBios)
 		openBios = box.addButton(QObject::tr("Open BIOS settings"), QMessageBox::ActionRole);
-	box.exec();
+	Dialogs::Exec(&box);
 	if (anyway && box.clickedButton() == anyway)
 		LaunchEmbedded(console, path, parentWindow, true);
 	else if (openBios && box.clickedButton() == openBios)
@@ -269,7 +271,7 @@ void CoreBridge::LaunchBootBios(QWidget* parentWindow, const QString& image)
 #endif
 		if (!QFile::exists(exe))
 		{
-			QMessageBox::warning(parentWindow, QObject::tr("vdcore Not Found"),
+			Dialogs::Warning(parentWindow, QObject::tr("vdcore Not Found"),
 								 QObject::tr("Expected the standalone core executable at:\n%1").arg(exe));
 			return;
 		}

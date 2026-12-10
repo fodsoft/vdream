@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "platform/dialogs.h"
 #include "app_paths.h"
 #include "embedded_game_widget.h"
 #include "theme/blue_style.h"
@@ -393,7 +394,7 @@ void EmbeddedGameWidget::ReportFault(const QString& fault)
 					QMessageBox::Ok, window());
 	QPushButton* open = box.addButton(tr("Open BIOS settings"), QMessageBox::ActionRole);
 
-	box.exec();
+	Dialogs::Exec(&box);
 	if (box.clickedButton() == open)
 		emit SettingsRequested();
 }
@@ -726,7 +727,7 @@ void EmbeddedGameWidget::OnTick()
 													   QString::fromUtf8(Core_StatusText(st)), QMessageBox::Ok, window());
 									   QPushButton* open = noBios ? box.addButton(tr("Open BIOS settings"), QMessageBox::ActionRole) : nullptr;
 
-									   box.exec();
+									   Dialogs::Exec(&box);
 									   if (open && box.clickedButton() == open)
 										   emit SettingsRequested();
 								   });
@@ -1547,6 +1548,7 @@ void EmbeddedGameWidget::BuildMainPage()
 		AddMenuItem(tr("Game Properties"), QString(),
 					[this](int) { emit GamePropertiesRequested(m_console, m_romPath); });
 	AddMenuItem(tr("Settings"), QString(), [this](int) { emit SettingsRequested(); });
+	AddMenuItem(tr("Debugger"), QString(), [this](int) { emit DebuggerRequested(); });
 	AddMenuItem(tr("Close Game"), QString(),
 				[this](int)
 				{

@@ -75,6 +75,7 @@ class CoreBridge : public QObject
 	void GameStopped();
 	/* The in-game menu asked for the settings dialog. */
 	void SettingsRequested();
+	void DebuggerRequested();
 	/* The in-game menu asked for this game's own settings. */
 	void GamePropertiesRequested(Console console, const QString& path);
 	/* Graphics API, picture size and speed of the running game, for the status bar. */

@@ -34,6 +34,8 @@ set(VDREAM_GUI_SOURCES
 	src/platform/device_orientation.cpp
 	src/platform/android_storage.cpp
 	src/platform/mobile.cpp
+	src/platform/dialogs.cpp
+	src/platform/dead_zone.cpp
 	src/platform/file_picker.cpp
 	src/settings/language.cpp
 	src/settings/settings_dialog.cpp
@@ -73,6 +75,13 @@ if (WIN32)
 	target_sources(vdream PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/vdream.rc)
 endif()
 
+# The phone interface (one window, pages and sheets instead of dialogs). It is always the interface on Android; on a
+# desktop it can be switched on to try it with a mouse: cmake -DVDREAM_MOBILE_PREVIEW=ON, run with
+# QT_QPA_PLATFORM=offscreen to render it without a screen.
+option(VDREAM_MOBILE_PREVIEW "Build the phone interface on a desktop (for development)" OFF)
+if (ANDROID OR VDREAM_MOBILE_PREVIEW)
+	target_compile_definitions(vdream PRIVATE VDREAM_MOBILE_UI)
+endif()
 target_include_directories(vdream PRIVATE src ${CMAKE_SOURCE_DIR}/debugger/window ${CMAKE_SOURCE_DIR}/common)
 target_compile_definitions(vdream PRIVATE VDREAM_VERSION="${VDREAM_VERSION}")
 target_link_libraries(vdream PRIVATE Qt6::Widgets Qt6::Multimedia Qt6::Network vdreamcore vdebugger_objs)
@@ -172,7 +181,12 @@ if (VDREAM_GUI_CUBEB)
 		set(BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 		set(BUNDLE_SPEEX ON CACHE BOOL "" FORCE)
 		FetchContent_Declare(cubeb GIT_REPOSITORY https://github.com/mozilla/cubeb.git GIT_TAG dcd7cddafa4b95776cf5d117549ad58e17f23764)
+		# cubeb installs its headers from ${CMAKE_SOURCE_DIR}/include, which is only right when cubeb is the
+		# top-level project: inside this one `cmake --install` (the Flatpak build) fails on it. It is linked
+		# statically, so there is nothing of it to install.
+		set(CMAKE_SKIP_INSTALL_RULES ON)
 		FetchContent_MakeAvailable(cubeb)
+		unset(CMAKE_SKIP_INSTALL_RULES)
 		set(BUILD_SHARED_LIBS ${_vd_shared})
 	endif()
 	if (TARGET cubeb::cubeb)

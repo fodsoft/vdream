@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "platform/dialogs.h"
 #include "game_shortcut.h"
 #include "app_paths.h"
 #include <QCoreApplication>
@@ -345,7 +346,7 @@ void Run(QWidget* parent, const QString& title, const QString& gamePath, Console
 	}
 	QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
 	QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-	if (dialog.exec() != QDialog::Accepted)
+	if (Dialogs::Exec(&dialog) != QDialog::Accepted)
 		return;
 
 	Request request;
@@ -356,9 +357,9 @@ void Run(QWidget* parent, const QString& title, const QString& gamePath, Console
 	request.console	 = console;
 	request.target	 = core->isChecked() ? Target::VDCore : Target::VDream;
 	if (Create(request, &where, &error))
-		QMessageBox::information(parent, QObject::tr("Create shortcut"),
+		Dialogs::Information(parent, QObject::tr("Create shortcut"),
 								 QObject::tr("Shortcut created in:\n%1").arg(where));
 	else
-		QMessageBox::warning(parent, QObject::tr("Create shortcut"), error);
+		Dialogs::Warning(parent, QObject::tr("Create shortcut"), error);
 }
 } // namespace GameShortcut

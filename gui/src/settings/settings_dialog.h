@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QString>
 #include <QVector>
+#include "platform/dead_zone.h"
 
 extern "C"
 {
@@ -45,6 +46,8 @@ class SettingsDialog : public QDialog
 	void ShowAchievementsTab();
 
   signals:
+	/* The dead zone sliders moved: the main window shows the bands at once, before anything is saved. */
+	void DeadZoneChanged(const DeadZone::Values& values);
 	/* Everything was written to vdcore.ini / vdream.ini (OK or Apply): a running game takes it up now. */
 	void SettingsApplied();
 
@@ -57,6 +60,11 @@ class SettingsDialog : public QDialog
 	void OnRestoreHotkeys();
 
   private:
+#ifdef VDREAM_MOBILE_UI
+	/* The back arrow of the page this dialog is shown in: climbs from a section to the list of sections first. */
+	Q_INVOKABLE bool GoBack() { return (m_goBack && m_goBack()); }
+	DeadZone::Values PendingDeadZone() const;
+#endif
 	QWidget* BuildGeneralTab();
 	QWidget* BuildGraphicsTab();
 	QWidget* BuildAudioTab();
@@ -78,7 +86,7 @@ class SettingsDialog : public QDialog
 	void FillAdapters(int g);
 
 	QTabWidget* m_tabs = nullptr;
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	void BuildMobileLayout(QVBoxLayout* layout, QDialogButtonBox* buttons);
 	std::function<void(int)> m_openSection;
 #endif
@@ -120,6 +128,11 @@ class SettingsDialog : public QDialog
 	QSlider* m_touchOpacity		 = nullptr;
 	QComboBox* m_touchDirection	 = nullptr;
 	bool m_resetTouchLayouts	 = false;
+#ifdef VDREAM_MOBILE_UI
+	QCheckBox* m_deadZoneOn		 = nullptr;
+	QSlider* m_deadZoneSide[4]	 = {}; /* left, top, right, bottom */
+	std::function<bool()> m_goBack;
+#endif
 	QComboBox* m_theme			 = nullptr;
 	QComboBox* m_language = nullptr;
 	QComboBox *m_orientation = nullptr, *m_portraitFlip = nullptr, *m_landscapeFlip = nullptr;

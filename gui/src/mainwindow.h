@@ -6,6 +6,7 @@
 
 #include <QMainWindow>
 #include <QString>
+#include "platform/dead_zone.h"
 
 extern "C"
 {
@@ -77,8 +78,14 @@ class MainWindow : public QMainWindow
 	/* The library is what is on screen and nothing is running: the moment a dropped file or Ctrl+O means "Open ROM". */
 	bool LibraryIdle() const;
 	void BuildMobileBar(QWidget* parent, QVBoxLayout* layout);
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	void StartAndroid();
+	/* The dead zone (see platform/dead_zone.h): the saved one takes effect, or `preview` is only drawn over the
+	 * window while the settings are open. */
+	void ApplyDeadZone(bool keepPreview = false);
+	void PreviewDeadZone(const DeadZone::Values& values);
+	QWidget* m_deadBackdrop = nullptr;
+	QWidget* m_deadBands	= nullptr;
 #endif
 	void BuildMenuBar();
 	void UpdateEmulationActions();

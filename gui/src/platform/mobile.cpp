@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "mobile.h"
+#include "dialogs.h"
 #include "theme/theme_manager.h"
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
@@ -10,6 +11,7 @@
 #include <QMouseEvent>
 #include <QPointer>
 #include <QScrollBar>
+#include <QSplitter>
 #include <QTimer>
 #include <QApplication>
 #include <QAbstractButton>
@@ -28,9 +30,11 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <QRadioButton>
+#include <QDir>
 #include <QFile>
 #include <QFormLayout>
 #include <QPainter>
@@ -398,7 +402,10 @@ class Rewrap : public QObject
 	bool eventFilter(QObject* watched, QEvent* event) override
 	{
 		if (watched == m_root && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
+		{
+			m_passes = 0;
 			Schedule();
+		}
 		return (false);
 	}
 
@@ -431,12 +438,16 @@ class Rewrap : public QObject
 						   [this]()
 						   {
 							   m_pending = false;
-							   Run();
+							   /* the widths a label has depend on the texts above it: settle in a few passes */
+							   if (Run() && ++m_passes < 4)
+								   Schedule();
 						   });
 	}
 
-	void Run()
+	bool Run()
 	{
+		bool changed = false;
+
 		for (QAbstractButton* button : m_root->findChildren<QAbstractButton*>())
 		{
 			if (!qobject_cast<QCheckBox*>(button) && !qobject_cast<QRadioButton*>(button))
@@ -451,17 +462,58 @@ class Rewrap : public QObject
 			}
 
 			/* the box, the gap after it and a margin on the right */
-			const int left	   = button->mapTo(m_root, QPoint(0, 0)).x();
-			const int width	   = qMax(120, m_root->width() - left - 22 - 12 - 24);
+			QWidget* limit = m_root;
+
+			for (QWidget* up = button->parentWidget(); up && up != m_root; up = up->parentWidget())
+			{
+				if (auto* area = qobject_cast<QScrollArea*>(up))
+				{
+					limit = area->viewport();
+					break;
+				}
+			}
+
+			const int left	   = button->mapTo(limit, QPoint(0, 0)).x();
+			const int width	   = qMax(120, limit->width() - left - 22 - 12 - 24);
 			const QString text = Wrapped(full, button->fontMetrics(), width);
 
 			if (text != button->text())
+			{
 				button->setText(text);
+				changed = true;
+			}
 		}
+
+		/* A page of a QStackedWidget is sized for the text on one line: a label that wraps on a narrow screen would grow
+		 * over what is below it. Giving it the height its wrapped text needs makes the page ask for the room. */
+		for (QLabel* label : m_root->findChildren<QLabel*>())
+		{
+			if (!label->wordWrap() || label->text().isEmpty() || label->width() < 40)
+				continue;
+
+			/* a text does not need more room than its lines: spare height goes to what is next to it */
+			QSizePolicy policy = label->sizePolicy();
+
+			if (policy.verticalPolicy() == QSizePolicy::Preferred)
+			{
+				policy.setVerticalPolicy(QSizePolicy::Maximum);
+				label->setSizePolicy(policy);
+			}
+
+			const int height = label->heightForWidth(label->width());
+
+			if (height > 0 && label->minimumHeight() != height)
+			{
+				label->setMinimumHeight(height);
+				changed = true;
+			}
+		}
+		return (changed);
 	}
 
 	QWidget* m_root;
 	bool m_pending = false;
+	int m_passes   = 0;
 };
 
 /* Every dialog of the program was drawn for a desktop: when one is shown it is given the whole screen and the
@@ -483,7 +535,7 @@ class DialogFixer : public QObject
 
 		auto* dialog = qobject_cast<QDialog*>(watched);
 
-		if (!dialog || dialog->property("vdAdapted").toBool() || qobject_cast<QMessageBox*>(dialog) ||
+		if (!dialog || !dialog->isWindow() || dialog->property("vdAdapted").toBool() || qobject_cast<QMessageBox*>(dialog) ||
 			qobject_cast<QInputDialog*>(dialog) || qobject_cast<QProgressDialog*>(dialog) ||
 			qobject_cast<QFileDialog*>(dialog) || qobject_cast<QColorDialog*>(dialog) ||
 			qobject_cast<QFontDialog*>(dialog) || qobject_cast<QErrorMessage*>(dialog))
@@ -562,10 +614,13 @@ class SheetOverlay : public QWidget
 					});
 			rows->addWidget(row);
 		}
+		/* the rows are the content of the scroll area: without this the sheet showed an empty panel */
+		scroll->setWidget(m_body);
 		outer->addWidget(scroll, 1);
 		Touch(scroll);
 
 		window->installEventFilter(this);
+		Dialogs::RegisterLayer(this, [this]() { Close(); });
 		Relayout();
 		show();
 		raise();
@@ -574,13 +629,26 @@ class SheetOverlay : public QWidget
 
 	bool eventFilter(QObject* watched, QEvent* event) override
 	{
-		if (watched == m_window && event->type() == QEvent::Resize)
+		if (watched == m_window && (event->type() == QEvent::Resize || event->type() == QEvent::ContentsRectChange))
 			Relayout();
 		return (false);
 	}
 
   protected:
-	void mousePressEvent(QMouseEvent*) override { Close(); }
+	void mousePressEvent(QMouseEvent* event) override
+	{
+		/* a tap on the dimmed part closes the sheet, a tap on the sheet itself is for its rows */
+		if (!m_panel->geometry().contains(event->pos()))
+			Close();
+		event->accept();
+	}
+
+	void paintEvent(QPaintEvent*) override
+	{
+		QPainter painter(this);
+
+		painter.fillRect(rect(), QColor(0, 0, 0, 120));
+	}
 
 	void keyPressEvent(QKeyEvent* event) override
 	{
@@ -602,7 +670,7 @@ class SheetOverlay : public QWidget
 
 	void Relayout()
 	{
-		setGeometry(m_window->rect());
+		setGeometry(m_window->contentsRect());
 
 		const int width = qMin(this->width(), 640);
 		const int rows	= m_body->sizeHint().height();
@@ -804,6 +872,14 @@ QString Stylesheet()
 	text.replace(QStringLiteral("@accentText@"), c.accentText.name());
 	text.replace(QStringLiteral("@accent@"), c.accent.name());
 	text.replace(QStringLiteral("@outline@"), c.outline.name());
+
+	/* the tick of a checked box: a style sheet can only show an image from a file, so it is drawn once into the cache */
+	const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/ui");
+	const QString tick	 = folder + QStringLiteral("/check_%1.png").arg(c.accentText.name().mid(1));
+
+	if (!QFile::exists(tick) && QDir().mkpath(folder))
+		Icon(Glyph::Check, c.accentText, 44).pixmap(44, 44).save(tick, "PNG");
+	text.replace(QStringLiteral("@check@"), tick);
 	return (text);
 }
 
@@ -916,6 +992,9 @@ void Adapt(QWidget* root)
 	}
 	for (QLabel* label : root->findChildren<QLabel*>())
 		label->setWordWrap(true);
+	/* two panes side by side leave each too narrow to read: one above the other */
+	for (QSplitter* splitter : root->findChildren<QSplitter*>())
+		splitter->setOrientation(Qt::Vertical);
 	for (QAbstractScrollArea* area : root->findChildren<QAbstractScrollArea*>())
 		Touch(area);
 	new Rewrap(root);

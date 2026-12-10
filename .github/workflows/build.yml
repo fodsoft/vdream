@@ -36,7 +36,7 @@ jobs:
     outputs:
       version: ${{ steps.read.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: read
         name: Version from CMakeLists.txt
         run: |
@@ -51,7 +51,7 @@ jobs:
     needs: version
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build dependencies
         run: |
           sudo apt-get update
@@ -78,7 +78,7 @@ jobs:
           chmod +x tools-bin/*.AppImage
           ln -sf linuxdeploy-x86_64.AppImage tools-bin/linuxdeploy
           LINUXDEPLOY_DIR=$PWD/tools-bin bash installer/linux/appimage/build-appimage.sh build ${{ needs.version.outputs.version }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdream-linux-x64
           path: vdream-*-linux-x64.AppImage
@@ -94,7 +94,7 @@ jobs:
           mkdir "$dir"
           cp build/bin/vdcore build/bin/portable.txt "$dir"
           tar -czf "$dir.tar.gz" "$dir"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdcore-linux-x64-portable
           path: vdcore-*-portable.tar.gz
@@ -117,7 +117,7 @@ jobs:
             experimental: true
     continue-on-error: ${{ matrix.experimental == true }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
@@ -134,7 +134,7 @@ jobs:
           exit $status
       - if: matrix.arch == 'x64'
         run: ctest --test-dir build -C Release --output-on-failure
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdream-win-${{ matrix.arch }}
           path: build/bin
@@ -156,7 +156,7 @@ jobs:
           Get-ChildItem build/bin -Recurse -File | Sort-Object Length -Descending | Select-Object -First 20 |
             ForEach-Object { '{0,8:N1} MB  {1}' -f ($_.Length / 1MB), $_.FullName.Substring((Resolve-Path build/bin).Path.Length + 1) }
           Get-ChildItem vdream-*-portable.zip | ForEach-Object { '{0:N1} MB  {1}' -f ($_.Length / 1MB), $_.Name }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdream-win-${{ matrix.arch }}-portable
           path: vdream-*-portable.zip
@@ -180,7 +180,7 @@ jobs:
             experimental: true
     continue-on-error: ${{ matrix.experimental == true }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cmake -S . -B build -A ${{ matrix.cmake_arch }} -DVDREAM_BUILD_GUI=OFF
       - name: Build
         shell: pwsh
@@ -202,7 +202,7 @@ jobs:
           if (Test-Path build/bin/portable.txt) { Copy-Item build/bin/portable.txt -Destination $dir }
           else { Set-Content -Path "$dir/portable.txt" -Value "This file makes this copy of V.Dream portable: settings, roms, bios and saves stay in this folder." }
           Compress-Archive -Path $dir -DestinationPath "$dir.zip" -CompressionLevel Optimal
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdcore-win-${{ matrix.arch }}-portable
           path: vdcore-*-portable.zip
@@ -212,12 +212,12 @@ jobs:
     needs: [version, windows]
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
         with:
           name: vdream-win-x64
           path: installer/win/vdream-win-x64
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         continue-on-error: true
         with:
           name: vdream-win-arm64
@@ -229,7 +229,7 @@ jobs:
         working-directory: installer/win
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ needs.version.outputs.version }}" vdream.iss
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdream-windows-installer
           path: installer/win/vdream-*-windows-installer.exe
@@ -242,8 +242,8 @@ jobs:
       NDK_VERSION: 26.1.10909125
       BUILD_TOOLS: 35.0.0
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -359,12 +359,12 @@ jobs:
           jarsigner -keystore release.keystore -storepass "$password" "$aab" "$alias"
           cp "$aab" "vdream-$version-android.aab"
           rm -f release.keystore aligned.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdream-android-apk
           path: vdream-*-android.apk
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdream-android-aab
           path: vdream-*-android.aab
@@ -374,7 +374,7 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Flatpak tools
         run: |
           sudo apt-get update
@@ -391,7 +391,7 @@ jobs:
           exit "$status"
       - name: Bundle
         run: flatpak build-bundle flatpak-repo "vdream-${{ needs.version.outputs.version }}-linux-x64.flatpak" com.fodsoft.VDream
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdream-flatpak
           path: vdream-*-linux-x64.flatpak
@@ -402,7 +402,7 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: mymindstorm/setup-emsdk@v14
         with:
           version: 3.1.74
@@ -417,7 +417,7 @@ jobs:
           set -e
           [ "$status" -eq 0 ] || bash .github/scripts/report-errors.sh build.log
           exit "$status"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vdream-wasm
           path: |
@@ -433,24 +433,24 @@ jobs:
       contents: write
     steps:
       # Everything that goes to the release lands in release/ (the .aab and the WebAssembly module do not).
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: '*-portable'
           path: release
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: vdream-windows-installer
           path: release
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: vdream-linux-x64
           path: release
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: vdream-flatpak
           path: release
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: vdream-android-apk
           path: release

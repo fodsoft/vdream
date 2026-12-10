@@ -83,6 +83,26 @@ QCheckBox, QRadioButton {
 QCheckBox::indicator, QRadioButton::indicator {
 	width: 22px;
 	height: 22px;
+	border: 2px solid @muted@;
+	background: transparent;
+}
+QCheckBox::indicator {
+	border-radius: 7px;
+}
+QRadioButton::indicator {
+	border-radius: 13px;
+}
+QCheckBox::indicator:checked {
+	background: @accent@;
+	border-color: @accent@;
+	image: url(@check@);
+}
+QRadioButton::indicator:checked {
+	border-color: @accent@;
+	background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 @accent@, stop:0.5 @accent@, stop:0.56 transparent, stop:1 transparent);
+}
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {
+	border-color: @outline@;
 }
 QGroupBox {
 	background: @surface@;
@@ -107,6 +127,12 @@ QSlider::groove:horizontal {
 QSlider::sub-page:horizontal {
 	background: @accent@;
 	border-radius: 3px;
+}
+QSlider::sub-page:horizontal:disabled {
+	background: @muted@;
+}
+QSlider::handle:horizontal:disabled {
+	background: @muted@;
 }
 QSlider::handle:horizontal {
 	background: @accent@;
@@ -292,4 +318,31 @@ QPushButton#SheetRow:pressed {
 QFrame#SheetLine {
 	background: @outline@;
 	margin: 4px 24px;
+}
+
+/* ---- dialogs shown inside the window (platform/dialogs.cpp) ---- */
+QWidget#DialogPage, QWidget#DialogPageBody {
+	background: @bg@;
+}
+QWidget#PromptCard {
+	background: @surface@;
+	border: 1px solid @outline@;
+	border-radius: 22px;
+}
+QLabel#PromptTitle {
+	font-size: 19px;
+	font-weight: 700;
+}
+QLabel#PromptText {
+	color: @muted@;
+	font-size: 15px;
+}
+QPushButton#PromptButton {
+	background: @raised@;
+	min-height: 48px;
+	border-radius: 14px;
+	font-weight: 600;
+}
+QPushButton#PromptButton:pressed {
+	background: @outline@;
 }

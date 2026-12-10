@@ -19,7 +19,7 @@ static constexpr int kGeneralTabId = 100;
 SystemSelectorBar::SystemSelectorBar(QWidget* parent) : QWidget(parent)
 {
 	setObjectName("SystemSelectorBar");
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	setAttribute(Qt::WA_StyledBackground, true); /* a subclass: its style sheet background is not painted otherwise */
 #endif
 
@@ -28,7 +28,7 @@ SystemSelectorBar::SystemSelectorBar(QWidget* parent) : QWidget(parent)
 
 	QString iconDir = AppPaths::AssetDir() + "/img/";
 
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* the bottom navigation of the phone: icon over a short name, four equal buttons */
 	QToolButton* vsmileButton  = MakeTabButton(tr("V.Smile"), iconDir + "vsmile.png", (int)CONSOLE_VSMILE);
 	QToolButton* babyButton	   = MakeTabButton(tr("Baby"), iconDir + "vsmilebaby.png", (int)CONSOLE_VSMILEBABY);
@@ -94,7 +94,7 @@ QToolButton* SystemSelectorBar::MakeTabButton(const QString& text, const QString
 
 void SystemSelectorBar::SetCompact(bool compact)
 {
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	for (QToolButton* button : findChildren<QToolButton*>(QStringLiteral("SystemTabButton"), Qt::FindDirectChildrenOnly))
 	{
 		button->setToolButtonStyle(compact ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonTextUnderIcon);

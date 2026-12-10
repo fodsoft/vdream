@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "dialogs.h"
 #include "file_picker.h"
 #include <QFileDialog>
 #include <QFileInfo>
@@ -30,7 +31,7 @@ void AskForAccess(QWidget* parent)
 	QPushButton* allow = box.addButton(QObject::tr("Allow access"), QMessageBox::AcceptRole);
 
 	box.addButton(QObject::tr("Not now"), QMessageBox::RejectRole);
-	box.exec();
+	Dialogs::Exec(&box);
 	if (box.clickedButton() == allow)
 		AndroidStorage::RequestAllFilesAccess();
 }
@@ -51,7 +52,7 @@ QString Folder(QWidget* parent, const QString& title, const QString& start)
 
 	if (path.startsWith(QLatin1String("content://")))
 	{
-		QMessageBox::warning(parent, title,
+		Dialogs::Warning(parent, title,
 							 QObject::tr("That place is not on the phone's storage, an SD card or a USB drive, so the "
 										 "games in it cannot be read. Choose a folder from one of them."));
 		return (QString());
@@ -84,9 +85,10 @@ QString File(QWidget* parent, const QString& title, const QString& start, const 
 QString Resolve(QWidget* parent, const QString& location)
 {
 #ifdef Q_OS_ANDROID
-	QProgressDialog* progress = nullptr;
+	QProgressDialog* progress		= nullptr;
+	Dialogs::Presenter* presenter	= nullptr;
 	const QString path		  = AndroidStorage::ToLocalFile(location,
-															[&progress, parent](int percent)
+															[&progress, &presenter, parent](int percent)
 															{
 																if (!progress)
 																{
@@ -95,15 +97,17 @@ QString Resolve(QWidget* parent, const QString& location)
 																		QObject::tr("Cancel"), 0, 100, parent);
 																	progress->setWindowModality(Qt::WindowModal);
 																	progress->setMinimumDuration(400);
+																	presenter = new Dialogs::Presenter(progress);
 																}
 																progress->setValue(percent);
 																QApplication::processEvents();
 																return (!progress->wasCanceled());
 															});
 
+	delete presenter;
 	delete progress;
 	if (path.isEmpty())
-		QMessageBox::warning(parent, QObject::tr("Open ROM"), QObject::tr("That file could not be read."));
+		Dialogs::Warning(parent, QObject::tr("Open ROM"), QObject::tr("That file could not be read."));
 	return (path);
 #else
 	Q_UNUSED(parent);

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "platform/dialogs.h"
 #include "app_paths.h"
 #include "mainwindow.h"
 #include "launch_options.h"
@@ -24,6 +25,8 @@
 #include "theme/theme_manager.h"
 #include "platform/file_picker.h"
 #include "platform/mobile.h"
+#include <QPainter>
+#include <QRegion>
 #include "platform/android_storage.h"
 #include <QSettings>
 #include <QPushButton>
@@ -64,14 +67,14 @@
 #include <QShortcut>
 #include <QToolButton>
 #include <QSignalBlocker>
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 #	include <QtCore/QOperatingSystemVersion>
 #endif
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
 	setWindowTitle(tr("V.Dream"));
-#ifndef Q_OS_ANDROID
+#ifndef VDREAM_MOBILE_UI
 	resize(1100, 760);
 #endif
 	setAcceptDrops(true);
@@ -89,6 +92,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 	connect(m_coreBridge, &CoreBridge::GameStarted, this, &MainWindow::OnGameStarted);
 	connect(m_coreBridge, &CoreBridge::GameStopped, this, &MainWindow::OnGameStopped);
 	connect(m_coreBridge, &CoreBridge::SettingsRequested, this, &MainWindow::OnOpenSettings);
+	connect(m_coreBridge, &CoreBridge::DebuggerRequested, this, &MainWindow::OnOpenDebugger);
 	connect(m_coreBridge, &CoreBridge::GamePropertiesRequested, this,
 			[this](Console console, const QString& path) { OnGamePropertiesRequested(path, console); });
 	connect(m_coreBridge, &CoreBridge::StatusChanged, this, &MainWindow::OnStatusChanged);
@@ -99,7 +103,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 				m_freeCamAction->setChecked(on);
 			});
 	connect(m_coreBridge, &CoreBridge::EmbeddedSurfaceReady, this, &MainWindow::OnEmbeddedSurface);
-#ifndef Q_OS_ANDROID /* the window of the phone is the screen */
+#ifndef VDREAM_MOBILE_UI /* the window of the phone is the screen */
 	restoreGeometry(SettingsManager::Instance().WindowGeometry());
 #endif
 #ifdef VDREAM_HAVE_UPDATER
@@ -112,7 +116,7 @@ MainWindow::~MainWindow() = default;
 
 void MainWindow::BuildMenuBar()
 {
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* the three dots of Android's title bar would list these menus, a level at a time: the top bar replaces them */
 	menuBar()->setNativeMenuBar(false);
 #endif
@@ -125,7 +129,7 @@ void MainWindow::BuildMenuBar()
 	systemMenu->addAction(tr("Run homebrew..."), this, &MainWindow::OnRunHomebrew);
 	systemMenu->addAction(tr("Boot V.Flash (V.Smile Pro) BIOS"), this, [this]() { m_coreBridge->LaunchBootBios(this); });
 	systemMenu->addAction(tr("Rescan ROMs"), this, &MainWindow::RescanAll);
-#ifndef Q_OS_ANDROID /* a phone has no file manager window to open, no installed files to check, no Exit */
+#ifndef VDREAM_MOBILE_UI /* a phone has no file manager window to open, no installed files to check, no Exit */
 	systemMenu->addSeparator();
 	systemMenu->addAction(tr("Open emulator folder"), this,
 						  []() { QDesktopServices::openUrl(QUrl::fromLocalFile(AppPaths::DataDir())); });
@@ -146,7 +150,7 @@ void MainWindow::BuildMenuBar()
 	UpdateEmulationActions();
 
 	QMenu* toolsMenu   = menuBar()->addMenu(tr("&Tools"));
-#ifndef Q_OS_ANDROID /* the test ROMs and the debugger are desktop tools */
+#ifndef VDREAM_MOBILE_UI /* the test ROMs and the debugger are desktop tools */
 	QMenu* testRomMenu = toolsMenu->addMenu(tr("Test ROMs"));
 	testRomMenu->addAction(tr("V.Smile Test ROM"), this, [this]() { OnLaunchTestRom(CONSOLE_VSMILE); });
 	testRomMenu->addAction(tr("V.Smile Baby Test ROM"), this, [this]() { OnLaunchTestRom(CONSOLE_VSMILEBABY); });
@@ -170,7 +174,7 @@ void MainWindow::BuildMenuBar()
 						[this]()
 						{
 							RaDialog dialog(this);
-							dialog.exec();
+							Dialogs::Exec(&dialog);
 						});
 	helpMenu->addSeparator();
 	QMenu* licensesMenu = helpMenu->addMenu(tr("Licenses"));
@@ -178,13 +182,13 @@ void MainWindow::BuildMenuBar()
 							[this]()
 							{
 								LicensesDialog dialog(LicensesDialog::VDream, this);
-								dialog.exec();
+								Dialogs::Exec(&dialog);
 							});
 	licensesMenu->addAction(tr("Open-source licenses"), this,
 							[this]()
 							{
 								LicensesDialog dialog(LicensesDialog::OpenSource, this);
-								dialog.exec();
+								Dialogs::Exec(&dialog);
 							});
 	helpMenu->addSeparator();
 	helpMenu->addAction(tr("About V.Dream..."), this, &MainWindow::OnAbout);
@@ -231,7 +235,7 @@ void MainWindow::BuildMenuBar()
 	// bottom log/hardware-info strip makes sense on a desktop window, not
 	// on a phone screen, and querying some of that hardware/OS detail is
 	// desktop-oriented to begin with (see LogHwInfoPanel).
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	m_toggleLogPanelAction->setVisible(false);
 	menuBar()->hide();
 	StartAndroid();
@@ -239,7 +243,7 @@ void MainWindow::BuildMenuBar()
 	qApp->installEventFilter(this);
 }
 
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 /* The first run explains why V.Dream wants to see the files (once), and coming back from that screen rescans. */
 void MainWindow::StartAndroid()
 {
@@ -277,7 +281,7 @@ void MainWindow::StartAndroid()
 						   QPushButton* allow = box.addButton(tr("Allow access"), QMessageBox::AcceptRole);
 
 						   box.addButton(tr("Not now"), QMessageBox::RejectRole);
-						   box.exec();
+						   Dialogs::Exec(&box);
 						   if (box.clickedButton() == allow)
 							   AndroidStorage::RequestAllFilesAccess();
 					   });
@@ -416,7 +420,7 @@ void MainWindow::BuildCentralWidget()
 	QVBoxLayout* layout = new QVBoxLayout(central);
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(0);
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* app bar on top, the library, the navigation between the consoles at the bottom */
 	BuildMobileBar(central, layout);
 	layout->addWidget(m_libraryStack, 1);
@@ -432,7 +436,7 @@ void MainWindow::BuildCentralWidget()
 	setCentralWidget(m_pages);
 }
 
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 /* The app bar of the phone: the name, "add games", Settings and the overflow menu. It replaces the menu bar,
  * whose menus nested three levels deep. */
 void MainWindow::BuildMobileBar(QWidget* parent, QVBoxLayout* layout)
@@ -505,17 +509,18 @@ void MainWindow::BuildMobileBar(QWidget* parent, QVBoxLayout* layout)
 					 {QIcon(), tr("Run homebrew"), [this]() { OnRunHomebrew(); }, true, true},
 					 {QIcon(), tr("Boot V.Flash (V.Smile Pro) BIOS"), [this]() { m_coreBridge->LaunchBootBios(this); }},
 					 {QIcon(), tr("Disc File System"), [this]() { OnDiscFileSystem(); }},
+					 {QIcon(), tr("Debugger"), [this]() { OnOpenDebugger(); }},
 					 {QIcon(), tr("RetroAchievements"),
 					  [this]()
 					  {
 						  RaDialog dialog(this);
-						  dialog.exec();
+						  Dialogs::Exec(&dialog);
 					  }},
 					 {QIcon(), tr("Open-source licenses"),
 					  [this]()
 					  {
 						  LicensesDialog dialog(LicensesDialog::OpenSource, this);
-						  dialog.exec();
+						  Dialogs::Exec(&dialog);
 					  },
 					  true, true},
 					 {QIcon(), tr("Compatibility"),
@@ -586,7 +591,7 @@ void MainWindow::OnGamePropertiesRequested(const QString& path, Console console)
 				GameSettings::Activate(path);
 				m_coreBridge->ApplySettings();
 			});
-	dialog.exec();
+	Dialogs::Exec(&dialog);
 }
 
 void MainWindow::BuildLogPanel()
@@ -639,10 +644,16 @@ void MainWindow::OnOpenSettings()
 	SettingsDialog dialog(this);
 	const QString language = SettingsManager::Instance().Language();
 
+#ifdef VDREAM_MOBILE_UI
+	connect(&dialog, &SettingsDialog::DeadZoneChanged, this, &MainWindow::PreviewDeadZone);
+#endif
 	/* OK and Apply both: a game that is running picks the changes up now */
 	connect(&dialog, &SettingsDialog::SettingsApplied, this, [this]() { m_coreBridge->ApplySettings(); });
-	if (dialog.exec() == QDialog::Accepted)
+	if (Dialogs::Exec(&dialog) == QDialog::Accepted)
 		RescanAll();
+#ifdef VDREAM_MOBILE_UI
+	ApplyDeadZone(); /* what was saved, which drops a preview that was cancelled */
+#endif
 	/* Apply may have saved a new language even if the dialog was then cancelled, so it is compared here */
 	if (SettingsManager::Instance().Language() != language)
 		RestartApplication();
@@ -652,7 +663,7 @@ void MainWindow::OnOpenSettings()
  * already on disk; the closing of this window stops the core and saves the window geometry as usual. */
 void MainWindow::RestartApplication()
 {
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	return;
 #else
 	/* inside an AppImage the running file is in a temporary mount that disappears with this process */
@@ -662,20 +673,15 @@ void MainWindow::RestartApplication()
 	if (QProcess::startDetached(program, QCoreApplication::arguments().mid(1)))
 		QTimer::singleShot(0, this, &QWidget::close);
 	else
-		QMessageBox::information(this, tr("Language"),
+		Dialogs::Information(this, tr("Language"),
 								 tr("The language will change the next time V.Dream starts."));
 #endif
 }
 
 void MainWindow::OnOpenDebugger()
 {
-#ifdef Q_OS_ANDROID
-	m_debuggerWindow->showMaximized();
-#else
-	m_debuggerWindow->show();
-#endif
-	m_debuggerWindow->raise();
-	m_debuggerWindow->activateWindow();
+	/* on the phone the debugger is a page of this window, with a back arrow, like the settings */
+	Dialogs::ShowPage(this, m_debuggerWindow, tr("Debugger"));
 }
 
 void MainWindow::OnToggleLogPanel(bool visible)
@@ -698,7 +704,7 @@ void MainWindow::OnLaunchTestRom(Console console)
 	{
 		const QString tool = flash ? "make testvflash" : "make testvsmile";
 
-		QMessageBox::warning(this, tr("Test ROM Missing"),
+		Dialogs::Warning(this, tr("Test ROM Missing"),
 							 tr("Expected the test ROM at:\n%1\n\nBuild it with '%2'.").arg(path, tool));
 		return;
 	}
@@ -751,7 +757,7 @@ bool MainWindow::AskConsole(const QString& path, bool homebrew, Console* out)
 	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 	layout->addWidget(buttons);
 
-	if (dialog.exec() != QDialog::Accepted)
+	if (Dialogs::Exec(&dialog) != QDialog::Accepted)
 		return false;
 	*out = flash->isChecked() ? CONSOLE_VFLASH : baby->isChecked() ? CONSOLE_VSMILEBABY : CONSOLE_VSMILE;
 	return true;
@@ -783,7 +789,7 @@ void MainWindow::OpenExternal(const QString& location)
 
 	if (!LibraryIdle())
 	{
-		QMessageBox::information(this, tr("Open ROM"), tr("Stop the game that is running first, then open the file again."));
+		Dialogs::Information(this, tr("Open ROM"), tr("Stop the game that is running first, then open the file again."));
 		return;
 	}
 	OpenRomPath(FilePicker::Resolve(this, location));
@@ -818,6 +824,91 @@ bool MainWindow::LibraryIdle() const
 			!QApplication::activeModalWidget());
 }
 
+#ifdef VDREAM_MOBILE_UI
+namespace
+{
+/* The black bands along the edges of the window. Behind everything they are the dead zone itself; over everything
+ * (with a dashed line on the inner edge) they show the zone being set, before it is saved. */
+class DeadZoneBands : public QWidget
+{
+  public:
+	DeadZoneBands(QWidget* parent, bool outline) : QWidget(parent), m_outline(outline)
+	{
+		setAttribute(Qt::WA_TransparentForMouseEvents, true);
+		hide();
+	}
+
+	void Show(const QMargins& margins)
+	{
+		m_margins = margins;
+		setGeometry(parentWidget()->rect());
+		show();
+		if (m_outline)
+			raise();
+		else
+			lower();
+		update();
+	}
+
+  protected:
+	void paintEvent(QPaintEvent*) override
+	{
+		QPainter painter(this);
+		const QRect inner = rect().marginsRemoved(m_margins);
+		QRegion bands(rect());
+
+		bands -= inner;
+		painter.setClipRegion(bands);
+		painter.fillRect(rect(), Qt::black);
+		if (!m_outline)
+			return;
+		painter.setClipping(false);
+		painter.setPen(QPen(Mobile::Palette().accent, 2, Qt::DashLine));
+		painter.setBrush(Qt::NoBrush);
+		painter.drawRect(inner.adjusted(1, 1, -1, -1));
+	}
+
+  private:
+	QMargins m_margins;
+	bool m_outline;
+};
+} // namespace
+
+void MainWindow::ApplyDeadZone(bool keepPreview)
+{
+	if (!m_deadBackdrop)
+	{
+		/* the black behind the window: nothing else paints in the bands once the content has been pulled in */
+		m_deadBackdrop = new DeadZoneBands(this, false);
+		m_deadBands	   = new DeadZoneBands(this, true);
+	}
+
+	const DeadZone::Values values = DeadZone::Load();
+	const QMargins margins		  = DeadZone::Margins(values, size());
+
+	if (contentsMargins() != margins)
+		setContentsMargins(margins);
+	if (values.enabled)
+		static_cast<DeadZoneBands*>(m_deadBackdrop)->Show(margins);
+	else
+		m_deadBackdrop->hide();
+	if (!keepPreview)
+		m_deadBands->hide();
+}
+
+void MainWindow::PreviewDeadZone(const DeadZone::Values& values)
+{
+	if (!m_deadBands)
+		ApplyDeadZone();
+	if (!values.enabled)
+	{
+		m_deadBands->hide();
+		return;
+	}
+	static_cast<DeadZoneBands*>(m_deadBands)->Show(DeadZone::Margins(values, size()));
+}
+#endif
+
 /* A game file dropped on the library opens like "Open ROM..." would: it asks which console, then runs. */
 void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
@@ -834,6 +925,9 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 void MainWindow::resizeEvent(QResizeEvent* event)
 {
 	QMainWindow::resizeEvent(event);
+#ifdef VDREAM_MOBILE_UI
+	ApplyDeadZone(true);
+#endif
 	if (m_selectorBar)
 		m_selectorBar->SetCompact(width() > height());
 }
@@ -880,6 +974,7 @@ void MainWindow::OnCheckIntegrity()
 	progress.setWindowModality(Qt::WindowModal);
 	progress.setMinimumDuration(400);
 
+	const Dialogs::Presenter presenter(&progress);
 	const IntegrityResult result = IntegrityCheck::Run(
 		[&progress](int done, int total)
 		{
@@ -894,7 +989,7 @@ void MainWindow::OnCheckIntegrity()
 		return;
 	if (!result.manifestFound)
 	{
-		QMessageBox::warning(this, tr("Check integrity"),
+		Dialogs::Warning(this, tr("Check integrity"),
 							 tr("The integrity manifest (%1) was not found, so there is nothing to compare with. It is "
 								"created when V.Dream is built.")
 								 .arg(QFileInfo(IntegrityCheck::ManifestPath()).fileName()));
@@ -902,7 +997,7 @@ void MainWindow::OnCheckIntegrity()
 	}
 	if (result.modified.isEmpty() && result.missing.isEmpty())
 	{
-		QMessageBox::information(this, tr("Check integrity"),
+		Dialogs::Information(this, tr("Check integrity"),
 								 tr("All %1 files are intact. V.Dream is in good shape.").arg(result.checked));
 		return;
 	}
@@ -922,14 +1017,14 @@ void MainWindow::OnCheckIntegrity()
 					QMessageBox::Ok, this);
 
 	box.setDetailedText(lines.join('\n'));
-	box.exec();
+	Dialogs::Exec(&box);
 }
 
 void MainWindow::OnDiscFileSystem()
 {
 	DiscFsDialog dialog(this);
 
-	dialog.exec();
+	Dialogs::Exec(&dialog);
 }
 
 void MainWindow::OnCheckForUpdates(bool silent)
@@ -995,7 +1090,7 @@ void MainWindow::OnGameStopped()
 	setWindowTitle(tr("V.Dream"));
 	m_pages->setCurrentIndex(0);
 	UpdateEmulationActions();
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* the system bars come back with the library */
 	showMaximized();
 	Mobile::SystemBars();
@@ -1007,7 +1102,7 @@ void MainWindow::OnEmbeddedSurface(QWidget* surface)
 	if (m_pages->indexOf(surface) < 0)
 		m_pages->addWidget(surface);
 	m_pages->setCurrentWidget(surface);
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* the game takes the whole screen, over the system bars too */
 	showFullScreen();
 #else
@@ -1017,7 +1112,7 @@ void MainWindow::OnEmbeddedSurface(QWidget* surface)
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-#ifndef Q_OS_ANDROID
+#ifndef VDREAM_MOBILE_UI
 	SettingsManager::Instance().SetWindowGeometry(saveGeometry());
 #endif
 	SettingsManager::Instance().Sync();
@@ -1029,5 +1124,5 @@ void MainWindow::OnAbout()
 {
 	AboutDialog dialog(this);
 
-	dialog.exec();
+	Dialogs::Exec(&dialog);
 }

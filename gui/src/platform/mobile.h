@@ -15,12 +15,13 @@ class QWidget;
 
 /* What the phone version of the interface is made of: the colours, the vector icons (drawn in code, so they
  * need no files and follow the theme), touch scrolling, and the fix-ups that make the desktop's dialogs fit a
- * narrow screen. Only Android uses it; every function is harmless elsewhere. */
+ * narrow screen. Only the phone interface (Android, or a desktop build made to preview it, see VDREAM_MOBILE_UI)
+ * uses it; every function is harmless elsewhere. */
 namespace Mobile
 {
 constexpr bool Enabled()
 {
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	return (true);
 #else
 	return (false);

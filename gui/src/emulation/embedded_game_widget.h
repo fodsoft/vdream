@@ -80,6 +80,7 @@ class EmbeddedGameWidget : public QWidget
   signals:
 	void StopRequested();
 	void SettingsRequested();
+	void DebuggerRequested();
 	void GamePropertiesRequested(Console console, const QString& path);
 	void FreeCamChanged(bool on);
 	void ConsoleChanged(Console console);

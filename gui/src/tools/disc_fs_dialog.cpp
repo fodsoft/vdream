@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "platform/dialogs.h"
 #include "disc_fs_dialog.h"
 #include <QApplication>
 #include <QComboBox>
@@ -15,6 +16,7 @@
 #include <QDir>
 #include "platform/file_picker.h"
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -127,19 +129,28 @@ DiscFsDialog::DiscFsDialog(QWidget* parent, const QString& initialPath) : QDialo
 	QHBoxLayout* top = new QHBoxLayout();
 	top->addWidget(m_pathEdit, 1);
 	top->addWidget(browse);
+	QVBoxLayout* layout = new QVBoxLayout(this);
+	layout->addLayout(top);
+	layout->addWidget(m_label);
+	layout->addWidget(splitter, 1);
+	layout->addLayout(modeRow);
+#ifdef VDREAM_MOBILE_UI
+	/* four buttons do not fit in a row on a phone: two by two */
+	QGridLayout* bottom = new QGridLayout();
+	bottom->addWidget(m_extractSelected, 0, 0);
+	bottom->addWidget(m_extractAll, 0, 1);
+	bottom->addWidget(m_exportIso, 1, 0);
+	bottom->addWidget(close, 1, 1);
+	layout->addLayout(bottom);
+#else
 	QHBoxLayout* bottom = new QHBoxLayout();
 	bottom->addWidget(m_extractSelected);
 	bottom->addWidget(m_extractAll);
 	bottom->addWidget(m_exportIso);
 	bottom->addStretch(1);
 	bottom->addWidget(close);
-
-	QVBoxLayout* layout = new QVBoxLayout(this);
-	layout->addLayout(top);
-	layout->addWidget(m_label);
-	layout->addWidget(splitter, 1);
-	layout->addLayout(modeRow);
 	layout->addLayout(bottom);
+#endif
 
 	UpdateButtons();
 	if (!initialPath.isEmpty())
@@ -369,6 +380,8 @@ bool DiscFsDialog::RunExtraction(const QString& sourceDir, const QString& destDi
 
 	progress.setWindowModality(Qt::WindowModal);
 	progress.setMinimumDuration(0);
+
+	const Dialogs::Presenter presenter(&progress);
 	if (m_mode->currentData().toInt() == 2)
 		*count = DiscFs_ExtractTreeConverted(m_fs, sourceDir.toUtf8().constData(), destDir.toUtf8().constData(),
 											 m_fps->value(), OnProgress, &state);
@@ -387,7 +400,7 @@ void DiscFsDialog::ExtractAll()
 		return;
 	const bool complete = RunExtraction(QString(), dest, &count);
 
-	QMessageBox::information(this, tr("Disc File System"),
+	Dialogs::Information(this, tr("Disc File System"),
 							 complete ? tr("%1 files extracted.").arg(count)
 									  : tr("Cancelled after %1 files.").arg(count));
 }
@@ -422,9 +435,9 @@ void DiscFsDialog::ExtractSelected()
 															 m_mode->currentData().toInt() == 1 ? &inside : nullptr))
 			total += 1 + inside;
 		else
-			QMessageBox::warning(this, tr("Disc File System"), tr("Could not extract %1.").arg(name));
+			Dialogs::Warning(this, tr("Disc File System"), tr("Could not extract %1.").arg(name));
 	}
-	QMessageBox::information(this, tr("Disc File System"), tr("%1 files extracted.").arg(total));
+	Dialogs::Information(this, tr("Disc File System"), tr("%1 files extracted.").arg(total));
 }
 
 void DiscFsDialog::ExportIso()
@@ -439,7 +452,7 @@ void DiscFsDialog::ExportIso()
 	const bool ok = DiscFs_ExtractIso(m_fs, file.toUtf8().constData());
 	QApplication::restoreOverrideCursor();
 	if (ok)
-		QMessageBox::information(this, tr("Disc File System"), tr("Saved %1").arg(file));
+		Dialogs::Information(this, tr("Disc File System"), tr("Saved %1").arg(file));
 	else
-		QMessageBox::warning(this, tr("Disc File System"), tr("The image could not be written."));
+		Dialogs::Warning(this, tr("Disc File System"), tr("The image could not be written."));
 }

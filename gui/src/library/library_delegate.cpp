@@ -15,7 +15,7 @@
 
 namespace
 {
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 constexpr int kCardHeight = 80;
 #else
 constexpr int kCardHeight = 68;
@@ -60,7 +60,7 @@ void LibraryDelegate::paint(QPainter* painter, const QStyleOptionViewItem& optio
 	const bool selected = option.state & QStyle::State_Selected;
 	const bool hovered	= option.state & QStyle::State_MouseOver;
 
-#ifdef Q_OS_ANDROID
+#ifdef VDREAM_MOBILE_UI
 	/* a flat card in the colours of the theme; a finger on it (the selection) shades it */
 	const Mobile::Colors colors = Mobile::Palette();
 	const QRect flat			= option.rect.adjusted(12, 5, -12, -5);
