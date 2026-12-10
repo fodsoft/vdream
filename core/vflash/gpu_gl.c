@@ -23,7 +23,8 @@ static void GpuGl_DepthFill(int x0, int y0, int x1, int y1, float depth);
 static void GpuGl_Sprite(const GpuSprite* s);
 static void GpuGl_Tris(const GpuTriState* st, const float* tris, int count);
 static void GpuGl_Sync(void);
-static void GpuGl_Read(int slot, uint16_t* dst, int row0, int row1);
+static void GpuGl_Flush(void);
+static void GpuGl_Read(int slot, uint16_t* dst, int row0, int row1, int col0, int col1);
 
 /* OpenGL / OpenGL ES back end of the graphics engine's finer pass (see
  * gpu_ge.h). Nothing here is linked at build time: the context comes from EGL
@@ -98,6 +99,7 @@ static void GpuGl_Read(int slot, uint16_t* dst, int row0, int row1);
 #define GL_TEXTURE0 0x84C0
 #define GL_UNPACK_ALIGNMENT 0x0CF5
 #define GL_PACK_ALIGNMENT 0x0D05
+#define GL_PACK_ROW_LENGTH 0x0D02
 #define GL_NONE 0
 #define GL_RENDERER 0x1F01
 #define GL_NO_ERROR 0
@@ -1364,16 +1366,23 @@ static void DoBackdrop(int x0, int y0, int w, int h, const uint16_t* px)
 	gl.TexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, w, h, GL_RED_INTEGER, GL_UNSIGNED_SHORT, px);
 }
 
-static void DoRead(int slot, uint16_t* dst, int row0, int row1)
+static void DoRead(int slot, uint16_t* dst, int row0, int row1, int col0, int col1)
 {
 	unsigned p = G.pack.id;
+	int half0, half1;
 
 	if (row0 < 0)
 		row0 = 0;
 	if (row1 > G.dim)
 		row1 = G.dim;
-	if (row1 <= row0 || !dst)
+	if (col0 < 0)
+		col0 = 0;
+	if (col1 > G.dim)
+		col1 = G.dim;
+	if (row1 <= row0 || col1 <= col0 || !dst)
 		return;
+	half0 = col0 / 2;
+	half1 = (col1 + 1) / 2;
 	gl.BindFramebuffer(GL_FRAMEBUFFER, G.packFbo);
 	gl.Viewport(0, 0, G.dim / 2, G.dim);
 	gl.Disable(GL_SCISSOR_TEST);
@@ -1384,10 +1393,13 @@ static void DoRead(int slot, uint16_t* dst, int row0, int row1)
 	gl.ActiveTexture(GL_TEXTURE0);
 	gl.BindTexture(GL_TEXTURE_2D, G.col[slot]);
 	gl.Uniform2f(UNI(p, "uDim"), (float)(G.dim / 2), (float)G.dim);
-	gl.Uniform4f(UNI(p, "uRect"), 0.0f, (float)row0, (float)(G.dim / 2), (float)row1);
+	gl.Uniform4f(UNI(p, "uRect"), (float)half0, (float)row0, (float)half1, (float)row1);
 	gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 	gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
-	gl.ReadPixels(0, row0, G.dim / 2, row1 - row0, GL_RGBA, GL_UNSIGNED_BYTE, dst + (size_t)row0 * (size_t)G.dim);
+	gl.PixelStorei(GL_PACK_ROW_LENGTH, G.dim / 2);
+	gl.ReadPixels(half0, row0, half1 - half0, row1 - row0, GL_RGBA, GL_UNSIGNED_BYTE,
+				  dst + (size_t)row0 * (size_t)G.dim + (size_t)half0 * 2);
+	gl.PixelStorei(GL_PACK_ROW_LENGTH, 0);
 }
 
 /* ---- command queue --------------------------------------------------------------- */
@@ -1533,13 +1545,13 @@ static void Exec(const uint8_t* p, size_t len)
 			{
 				struct
 				{
-					int slot, r0, r1;
+					int slot, r0, r1, c0, c1;
 					uint16_t* dst;
 				} a;
 
 				memcpy(&a, d, sizeof(a));
 				if (G.ready)
-					DoRead(a.slot, a.dst, a.r0, a.r1);
+					DoRead(a.slot, a.dst, a.r0, a.r1, a.c0, a.c1);
 				break;
 			}
 			default:
@@ -1920,6 +1932,12 @@ static void GpuGl_Tris(const GpuTriState* st, const float* tris, int count)
 	MaybeSubmit();
 }
 
+static void GpuGl_Flush(void)
+{
+	if (s_open)
+		Submit();
+}
+
 static void GpuGl_Sync(void)
 {
 	if (!s_open)
@@ -1931,13 +1949,13 @@ static void GpuGl_Sync(void)
 	MUTEX_UNLOCK(&Q.m);
 }
 
-static void GpuGl_Read(int slot, uint16_t* dst, int row0, int row1)
+static void GpuGl_Read(int slot, uint16_t* dst, int row0, int row1, int col0, int col1)
 {
 	struct
 	{
-		int slot, r0, r1;
+		int slot, r0, r1, c0, c1;
 		uint16_t* dst;
-	} a = {slot, row0, row1, dst};
+	} a = {slot, row0, row1, col0, col1, dst};
 	void* d;
 
 	if (!s_open || !(d = Emit(CMD_READ, sizeof(a))))
@@ -2024,12 +2042,17 @@ static void GpuGl_Tris(const GpuTriState* st, const float* tris, int count)
 static void GpuGl_Sync(void)
 {
 }
-static void GpuGl_Read(int slot, uint16_t* dst, int row0, int row1)
+static void GpuGl_Flush(void)
+{
+}
+static void GpuGl_Read(int slot, uint16_t* dst, int row0, int row1, int col0, int col1)
 {
 	(void)slot;
 	(void)dst;
 	(void)row0;
 	(void)row1;
+	(void)col0;
+	(void)col1;
 }
 
 #endif
@@ -2037,7 +2060,7 @@ static void GpuGl_Read(int slot, uint16_t* dst, int row0, int row1)
 static const GpuGeBackend k_backend = {GpuGl_ListAdapters, GpuGl_Open,	   GpuGl_Close,	   GpuGl_IsOpen,   GpuGl_DeviceName,
 									   GpuGl_SetScale,	   GpuGl_ClearSlot, GpuGl_ClearPlanes, GpuGl_Texture, GpuGl_Backdrop,
 									   GpuGl_Fill,		   GpuGl_DepthFill, GpuGl_Sprite,	   GpuGl_Tris,	  GpuGl_Sync,
-									   GpuGl_Read};
+									   GpuGl_Read,		   GpuGl_Flush};
 
 const GpuGeBackend* GpuGl_Backend(void)
 {

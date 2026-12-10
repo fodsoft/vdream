@@ -20,10 +20,11 @@
  * feature is switched on. Both loops execute exactly the same instructions in
  * the same order; Jit_Selftest runs both on generated code and compares.
  *
- * What it is not: it does not translate ARM code to x86. The interpreter
- * already caches instruction pages (arm9.c FetchHost), and idle loops are
- * skipped by the hardware model (hw.c FastIdle), so a native recompiler would
- * attack neither of the two costs that a V.Flash profile has shown to matter.
+ * Native code: when the host allows it, dynarec.c translates ARM blocks to
+ * machine code and Hw_RunFrame runs those first; this runner executes whatever
+ * the recompiler leaves to the interpreter (cold code, debugger features, the
+ * instructions it hands back). With enough free RAM the recompiler translates
+ * the code a block leads to ahead of execution and keeps it all resident.
  * Use VFLASH_PROF=1 to see where the time actually goes on a given game.
  */
 

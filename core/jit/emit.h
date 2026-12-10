@@ -94,6 +94,10 @@ typedef uint32_t (*jit_fn)(void* ctx);
 
 bool jit_host_supported(void);
 
+/* Physical memory that is free or can be reclaimed right now, in bytes; 0 when
+ * the system does not say. Used to decide how much code a recompiler may keep. */
+uint64_t jit_available_ram(void);
+
 bool jit_pool_create(jit_pool* pool, size_t size);
 
 /* As jit_pool_create; prefer_rwx = false forces the page-by-page scheme. */

@@ -749,13 +749,17 @@ static void DoBackdrop(int x0, int y0, int w, int h, const uint16_t* px)
 	ID3D11DeviceContext_UpdateSubresource(G.ctx, (ID3D11Resource*)G.back, 0, &box, px, (UINT)w * 2, 0);
 }
 
-static void DoRead(int slot, uint16_t* dst, int row0, int row1)
+static void DoRead(int slot, uint16_t* dst, int row0, int row1, int col0, int col1)
 {
 	if (row0 < 0)
 		row0 = 0;
 	if (row1 > G.dim)
 		row1 = G.dim;
-	if (row1 <= row0 || !dst)
+	if (col0 < 0)
+		col0 = 0;
+	if (col1 > G.dim)
+		col1 = G.dim;
+	if (row1 <= row0 || col1 <= col0 || !dst)
 		return;
 	for (int r = row0; r < row1; r += 256)
 	{
@@ -763,10 +767,10 @@ static void DoRead(int slot, uint16_t* dst, int row0, int row1)
 		D3D11_BOX box;
 		D3D11_MAPPED_SUBRESOURCE m;
 
-		box.left   = 0;
+		box.left   = (UINT)col0;
 		box.top	   = (UINT)r;
 		box.front  = 0;
-		box.right  = (UINT)G.dim;
+		box.right  = (UINT)col1;
 		box.bottom = (UINT)(r + n);
 		box.back   = 1;
 		ID3D11DeviceContext_CopySubresourceRegion(G.ctx, (ID3D11Resource*)G.stage, 0, 0, 0, 0,
@@ -774,8 +778,8 @@ static void DoRead(int slot, uint16_t* dst, int row0, int row1)
 		if (FAILED(ID3D11DeviceContext_Map(G.ctx, (ID3D11Resource*)G.stage, 0, D3D11_MAP_READ, 0, &m)))
 			return;
 		for (int y = 0; y < n; y++)
-			memcpy(dst + (size_t)(r + y) * (size_t)G.dim, (const uint8_t*)m.pData + (size_t)y * m.RowPitch,
-				   (size_t)G.dim * 2);
+			memcpy(dst + (size_t)(r + y) * (size_t)G.dim + (size_t)col0, (const uint8_t*)m.pData + (size_t)y * m.RowPitch,
+				   (size_t)(col1 - col0) * 2);
 		ID3D11DeviceContext_Unmap(G.ctx, (ID3D11Resource*)G.stage, 0);
 	}
 }
@@ -995,7 +999,8 @@ static const char* D3d11_DeviceName(void)
 static const GpuGeBackend k_backend = {D3d11_ListAdapters, D3d11_Open,		GpuCmd_Close,	  GpuCmd_IsOpen,
 									   D3d11_DeviceName,   GpuCmd_SetScale, GpuCmd_ClearSlot, GpuCmd_ClearPlanes,
 									   GpuCmd_Texture,	   GpuCmd_Backdrop, GpuCmd_Fill,	  GpuCmd_DepthFill,
-									   GpuCmd_Sprite,	   GpuCmd_Tris,		GpuCmd_Sync,	  GpuCmd_Read};
+									   GpuCmd_Sprite,	   GpuCmd_Tris,		GpuCmd_Sync,	  GpuCmd_Read,
+									   GpuCmd_Flush};
 
 const GpuGeBackend* GpuD3d11_Backend(void)
 {

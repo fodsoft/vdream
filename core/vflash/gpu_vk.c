@@ -1347,7 +1347,7 @@ static void DoBackdrop(int x0, int y0, int w, int h, const uint16_t* px)
 	Barrier();
 }
 
-static void DoRead(int slot, uint16_t* dst, int row0, int row1)
+static void DoRead(int slot, uint16_t* dst, int row0, int row1, int col0, int col1)
 {
 	VkBufferImageCopy rg;
 	VkMemoryBarrier mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER};
@@ -1357,16 +1357,22 @@ static void DoRead(int slot, uint16_t* dst, int row0, int row1)
 		row0 = 0;
 	if (row1 > G.dim)
 		row1 = G.dim;
-	if (G.lost || row1 <= row0 || !dst || !G.col[slot].image || !G.rb.map)
+	if (col0 < 0)
+		col0 = 0;
+	if (col1 > G.dim)
+		col1 = G.dim;
+	if (G.lost || row1 <= row0 || col1 <= col0 || !dst || !G.col[slot].image || !G.rb.map)
 		return;
 	rowBytes = (size_t)G.dim * 2;
 	EndPass();
 	memset(&rg, 0, sizeof(rg));
-	rg.bufferOffset				   = (VkDeviceSize)row0 * rowBytes;
+	rg.bufferOffset				   = (VkDeviceSize)row0 * rowBytes + (VkDeviceSize)col0 * 2;
+	rg.bufferRowLength			   = (uint32_t)G.dim;
 	rg.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	rg.imageSubresource.layerCount = 1;
+	rg.imageOffset.x			   = col0;
 	rg.imageOffset.y			   = row0;
-	rg.imageExtent.width		   = (uint32_t)G.dim;
+	rg.imageExtent.width		   = (uint32_t)(col1 - col0);
 	rg.imageExtent.height		   = (uint32_t)(row1 - row0);
 	rg.imageExtent.depth		   = 1;
 	vk.CmdCopyImageToBuffer(Rec(), G.col[slot].image, VK_IMAGE_LAYOUT_GENERAL, G.rb.buf, 1, &rg);
@@ -1386,8 +1392,9 @@ static void DoRead(int slot, uint16_t* dst, int row0, int row1)
 		mr.size	  = VK_WHOLE_SIZE;
 		vk.InvalidateMappedMemoryRanges(G.dev, 1, &mr);
 	}
-	memcpy(dst + (size_t)row0 * (size_t)G.dim, (const uint8_t*)G.rb.map + (size_t)row0 * rowBytes,
-		   (size_t)(row1 - row0) * rowBytes);
+	for (int y = row0; y < row1; y++)
+		memcpy(dst + (size_t)y * (size_t)G.dim + (size_t)col0,
+			   (const uint8_t*)G.rb.map + (size_t)y * rowBytes + (size_t)col0 * 2, (size_t)(col1 - col0) * 2);
 }
 
 /* ---- device -------------------------------------------------------------------------------- */
@@ -1659,7 +1666,8 @@ static const char* Vk_DeviceName(void)
 static const GpuGeBackend k_backend = {Vk_ListAdapters, Vk_Open,		 GpuCmd_Close,	   GpuCmd_IsOpen,
 									   Vk_DeviceName,	GpuCmd_SetScale, GpuCmd_ClearSlot, GpuCmd_ClearPlanes,
 									   GpuCmd_Texture,	GpuCmd_Backdrop, GpuCmd_Fill,	   GpuCmd_DepthFill,
-									   GpuCmd_Sprite,	GpuCmd_Tris,	 GpuCmd_Sync,	   GpuCmd_Read};
+									   GpuCmd_Sprite,	GpuCmd_Tris,	 GpuCmd_Sync,	   GpuCmd_Read,
+									   GpuCmd_Flush};
 
 const GpuGeBackend* GpuVk_Backend(void)
 {

@@ -79,7 +79,7 @@ typedef struct GpuCmdOps
 	void (*depth_fill)(int x0, int y0, int x1, int y1, float depth);
 	void (*sprite)(const GpuSprite* s);
 	void (*tris)(const GpuTriState* st, const float* tris, int count);
-	void (*read)(int slot, uint16_t* dst, int row0, int row1);
+	void (*read)(int slot, uint16_t* dst, int row0, int row1, int col0, int col1);
 	void (*flush)(void); /* after each batch of commands; may be NULL */
 } GpuCmdOps;
 
@@ -225,13 +225,13 @@ static void CmdExec(const uint8_t* p, size_t len)
 			{
 				struct
 				{
-					int slot, r0, r1;
+					int slot, r0, r1, c0, c1;
 					uint16_t* dst;
 				} a;
 
 				memcpy(&a, d, sizeof(a));
 				if (CQ.ready)
-					ops->read(a.slot, a.dst, a.r0, a.r1);
+					ops->read(a.slot, a.dst, a.r0, a.r1, a.c0, a.c1);
 				break;
 			}
 			default:
@@ -389,6 +389,12 @@ static bool GpuCmd_IsOpen(void)
 	return CQ.open;
 }
 
+static void GpuCmd_Flush(void)
+{
+	if (CQ.open)
+		CmdSubmit();
+}
+
 static void GpuCmd_Sync(void)
 {
 	if (!CQ.open)
@@ -504,13 +510,13 @@ static void GpuCmd_Tris(const GpuTriState* st, const float* tris, int count)
 	CmdMaybeSubmit();
 }
 
-static void GpuCmd_Read(int slot, uint16_t* dst, int row0, int row1)
+static void GpuCmd_Read(int slot, uint16_t* dst, int row0, int row1, int col0, int col1)
 {
 	struct
 	{
-		int slot, r0, r1;
+		int slot, r0, r1, c0, c1;
 		uint16_t* dst;
-	} a = {slot, row0, row1, dst};
+	} a = {slot, row0, row1, col0, col1, dst};
 	void* d;
 
 	if (!CQ.open || !(d = CmdEmit(CMD_READ, sizeof(a))))

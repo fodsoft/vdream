@@ -51,7 +51,7 @@ static const int timer_line[3] = {5, 6, 19};
  * it may pass over before one is run for real (devices that only change
  * memory, like DMA, are noticed at the next real slice). */
 #define IDLE_HISTORY 8
-#define IDLE_MAX_SKIP 7
+#define IDLE_MAX_SKIP 31
 
 /* One counter of a timer pair (see HW.tp). */
 struct TimerPair
@@ -298,12 +298,17 @@ static int IcCurrent(HW* hw, int fiq)
 {
 	uint32_t m = hw->ic.status & hw->ic.mask[fiq];
 	int limit = hw->ic.limit[fiq], cur = -1;
-	for (int i = 0; i < 32; i++)
-		if ((m >> i & 1) && hw->ic.prio[i] < limit)
+	/* Lowest line number wins a tie, so the set bits are visited in order. */
+	while (m)
+	{
+		int i = __builtin_ctz(m);
+		m &= m - 1;
+		if (hw->ic.prio[i] < limit)
 		{
 			cur	  = i;
 			limit = hw->ic.prio[i];
 		}
+	}
 	return cur;
 }
 
@@ -3082,6 +3087,7 @@ static void LcdPoll(HW* hw)
 	{
 		hw->lcd_busy	   = 0;
 		hw->lcd[0x14 >> 2] = 0xFD08;
+		hw->touch++; /* a register the CPU may be polling changed */
 		LcdIntCheck(hw);
 	}
 }
@@ -3095,6 +3101,7 @@ static void VeVblank(HW* hw)
 	}
 	hw->vblanks++;
 	hw->ve[0] |= 2;
+	hw->touch++; /* a register the CPU may be polling changed */
 	VeIntCheck(hw);
 }
 
@@ -3102,7 +3109,13 @@ static void VeVblank(HW* hw)
 
 static uint32_t MmioRd(HW* hw, uint32_t pa, int size)
 {
-	hw->touch++;
+	/* Reading the video engine's or the display block's registers changes nothing, and what they
+	 * hold changes only on a store or at the events that bump touch themselves (VeVblank,
+	 * LcdPoll). So a loop that only polls them (wait for the vertical blank, wait for the list to
+	 * end) is still seen as idle by FastIdle and its slices are passed over. Every other device
+	 * read counts as a device access. */
+	if (pa >> 16 != 0xB800 && pa >> 16 != 0xA800)
+		hw->touch++;
 	if (hw->hist_on && (!hw->hist_page || pa >> 16 == hw->hist_page))
 		HistNote(hw, pa, 0);
 	if (pa >> 23 == 0x140) /* 0xA0000000, 8 MB */
@@ -3333,7 +3346,8 @@ static uint8_t* PagePtr(HW* hw, uint32_t pa, int wr)
 		return hw->ram + (pa - RAM_BASE);
 	if (pa - MBOX_BASE < MBOX_SIZE)
 		return hw->mbox + (pa - MBOX_BASE);
-	if (!wr && pa + 0x1000 <= hw->rom_size)
+	/* written so that a page at the very top of the address space cannot wrap round */
+	if (!wr && pa < hw->rom_size && hw->rom_size - pa >= 0x1000)
 		return (uint8_t*)hw->rom + pa;
 	return NULL;
 }
@@ -3862,6 +3876,8 @@ static int InIdleLoop(HW* hw, uint32_t pc)
 		for (int i = 0; i < idle_sig[k].n; i++)
 		{
 			if (idle_sig[k].w[i] != w)
+				continue;
+			if (pc < 4u * (uint32_t)i || pc - 4u * (uint32_t)i > 0xFFFFFFFFu - 4u * (uint32_t)idle_sig[k].n)
 				continue;
 			uint32_t base = pc - 4u * (uint32_t)i;
 			int j		  = 0;

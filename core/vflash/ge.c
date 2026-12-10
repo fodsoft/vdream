@@ -92,7 +92,7 @@ static uint64_t stamp;
 static int gpu_on, gpu_check, gpu_scale;
 static struct
 {
-	int dirty, r0, r1; /* native rows drawn since the last read-back */
+	int dirty, r0, r1, c0, c1; /* native rows and columns drawn since the last read-back */
 } gpu_slot[3];
 static struct
 {
@@ -102,7 +102,7 @@ static void GpuReset(void);
 static void GeGpuFill(GE* g, int slot, int x0, int y0, int w, int h, uint16_t c);
 static void GpuDepthFill(GE* g, int x0, int y0, int w, int h, float depth);
 static void GpuFlush(int slot);
-static void GpuTouch(int slot, int y0, int y1);
+static void GpuTouch(int slot, int x0, int x1, int y0, int y1);
 
 static void ShadowFree(void)
 {
@@ -2669,25 +2669,35 @@ static void GpuReset(void)
 	memset(gpu_slot, 0, sizeof(gpu_slot));
 }
 
-static void GpuTouch(int slot, int y0, int y1)
+static void GpuTouch(int slot, int x0, int x1, int y0, int y1)
 {
 	if (y0 < 0)
 		y0 = 0;
 	if (y1 > 1023)
 		y1 = 1023;
-	if (y1 < y0)
+	if (x0 < 0)
+		x0 = 0;
+	if (x1 > 1023)
+		x1 = 1023;
+	if (y1 < y0 || x1 < x0)
 		return;
 	if (!gpu_slot[slot].dirty)
 	{
 		gpu_slot[slot].dirty = 1;
 		gpu_slot[slot].r0	 = y0;
 		gpu_slot[slot].r1	 = y1;
+		gpu_slot[slot].c0	 = x0;
+		gpu_slot[slot].c1	 = x1;
 		return;
 	}
 	if (y0 < gpu_slot[slot].r0)
 		gpu_slot[slot].r0 = y0;
 	if (y1 > gpu_slot[slot].r1)
 		gpu_slot[slot].r1 = y1;
+	if (x0 < gpu_slot[slot].c0)
+		gpu_slot[slot].c0 = x0;
+	if (x1 > gpu_slot[slot].c1)
+		gpu_slot[slot].c1 = x1;
 }
 
 static uint64_t HashMix(uint64_t h, uint64_t v)
@@ -2899,7 +2909,7 @@ static void GpuStamp(GE* g, int slot, int hx0, int hy0, int hx1, int hy1)
 			}
 		shadow[slot].dirty[y] = 1;
 	}
-	GpuTouch(slot, y0, y1);
+	GpuTouch(slot, x0, x1, y0, y1);
 	PROF_END(PROF_GPU_PREP, t0);
 }
 
@@ -2938,7 +2948,7 @@ static void GeGpuFill(GE* g, int slot, int x0, int y0, int w, int h, uint16_t c)
 	f.top	= g->top * K;
 	f.color = c;
 	GpuGe_Fill(&f);
-	GpuTouch(slot, ay / K, (by - 1) / K);
+	GpuTouch(slot, ax / K, (bx - 1) / K, ay / K, (by - 1) / K);
 	for (int y = ay / K; y <= (by - 1) / K && y < 1024; y++)
 		shadow[slot].dirty[y] = 1;
 }
@@ -3127,20 +3137,25 @@ static void GpuFlush(int slot)
 {
 	static uint16_t* tmp;
 	size_t dim = 1024u * (size_t)hk;
-	int r0, r1;
+	int r0, r1, c0, c1;
 
 	if (!gpu_on || !gpu_slot[slot].dirty || !shadow[slot].px)
 		return;
 	r0 = gpu_slot[slot].r0 * hk;
 	r1 = (gpu_slot[slot].r1 + 1) * hk;
+	c0 = (gpu_slot[slot].c0 * hk) & ~1;
+	c1 = (gpu_slot[slot].c1 + 1) * hk;
+	c1 = (c1 + 1) & ~1;
 	gpu_slot[slot].dirty = 0;
 	if (r1 > (int)dim)
 		r1 = (int)dim;
+	if (c1 > (int)dim)
+		c1 = (int)dim;
 	if (!gpu_check)
 	{
 		uint64_t t0 = PROF_BEGIN();
 
-		GpuGe_Read(slot, shadow[slot].px, r0, r1);
+		GpuGe_Read(slot, shadow[slot].px, r0, r1, c0, c1);
 		PROF_END(PROF_GPU_READ, t0);
 		return;
 	}
@@ -3148,7 +3163,7 @@ static void GpuFlush(int slot)
 		tmp = (uint16_t*)malloc(4096u * 4096u * 2u);
 	if (!tmp)
 		return;
-	GpuGe_Read(slot, tmp, r0, r1);
+	GpuGe_Read(slot, tmp, r0, r1, 0, (int)dim);
 	for (int y = r0; y < r1; y++)
 	{
 		const uint16_t* a = tmp + (size_t)y * dim;
@@ -4175,6 +4190,8 @@ void Ge_Run(GE* g, uint32_t list)
 	if (list - RAM_BASE >= g->ram_size)
 		return; /* the ROM kicks list 0 at boot */
 	Run(g, list, 0, 0);
+	if (gpu_on)
+		GpuGe_Flush();
 }
 
 int Ge_ShadowViews(uint32_t addr, GeShadowView out[SHADOW_SLOTS])

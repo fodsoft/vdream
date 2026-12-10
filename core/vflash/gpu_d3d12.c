@@ -952,7 +952,7 @@ static void DoBackdrop(int x0, int y0, int w, int h, const uint16_t* px)
 	CopyUp(G.back, DXGI_FORMAT_R16_UINT, x0, y0, w, h, off, pitch);
 }
 
-static void DoRead(int slot, uint16_t* dst, int row0, int row1)
+static void DoRead(int slot, uint16_t* dst, int row0, int row1, int col0, int col1)
 {
 	size_t pitch = ((size_t)G.dim * 2 + 255) & ~(size_t)255;
 
@@ -960,7 +960,11 @@ static void DoRead(int slot, uint16_t* dst, int row0, int row1)
 		row0 = 0;
 	if (row1 > G.dim)
 		row1 = G.dim;
-	if (row1 <= row0 || !dst)
+	if (col0 < 0)
+		col0 = 0;
+	if (col1 > G.dim)
+		col1 = G.dim;
+	if (row1 <= row0 || col1 <= col0 || !dst)
 		return;
 	for (int r = row0; r < row1; r += BAND)
 	{
@@ -977,16 +981,16 @@ static void DoRead(int slot, uint16_t* dst, int row0, int row1)
 		dl.pResource						  = G.readback;
 		dl.Type								  = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
 		dl.PlacedFootprint.Footprint.Format	  = DXGI_FORMAT_R16_UINT;
-		dl.PlacedFootprint.Footprint.Width	  = (UINT)G.dim;
+		dl.PlacedFootprint.Footprint.Width	  = (UINT)(col1 - col0);
 		dl.PlacedFootprint.Footprint.Height	  = (UINT)n;
 		dl.PlacedFootprint.Footprint.Depth	  = 1;
 		dl.PlacedFootprint.Footprint.RowPitch = (UINT)pitch;
 		sl.pResource						  = G.col[slot];
 		sl.Type								  = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-		box.left							  = 0;
+		box.left							  = (UINT)col0;
 		box.top								  = (UINT)r;
 		box.front							  = 0;
-		box.right							  = (UINT)G.dim;
+		box.right							  = (UINT)col1;
 		box.bottom							  = (UINT)(r + n);
 		box.back							  = 1;
 		Barrier(G.col[slot], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -998,7 +1002,8 @@ static void DoRead(int slot, uint16_t* dst, int row0, int row1)
 		if (FAILED(ID3D12Resource_Map(G.readback, 0, &range, &data)) || !data)
 			return;
 		for (int y = 0; y < n; y++)
-			memcpy(dst + (size_t)(r + y) * (size_t)G.dim, (const uint8_t*)data + (size_t)y * pitch, (size_t)G.dim * 2);
+			memcpy(dst + (size_t)(r + y) * (size_t)G.dim + (size_t)col0, (const uint8_t*)data + (size_t)y * pitch,
+				   (size_t)(col1 - col0) * 2);
 		range.Begin = 0;
 		range.End	= 0;
 		ID3D12Resource_Unmap(G.readback, 0, &range);
@@ -1258,7 +1263,8 @@ static const char* D3d12_DeviceName(void)
 static const GpuGeBackend k_backend = {D3d12_ListAdapters, D3d12_Open,		GpuCmd_Close,	  GpuCmd_IsOpen,
 									   D3d12_DeviceName,   GpuCmd_SetScale, GpuCmd_ClearSlot, GpuCmd_ClearPlanes,
 									   GpuCmd_Texture,	   GpuCmd_Backdrop, GpuCmd_Fill,	  GpuCmd_DepthFill,
-									   GpuCmd_Sprite,	   GpuCmd_Tris,		GpuCmd_Sync,	  GpuCmd_Read};
+									   GpuCmd_Sprite,	   GpuCmd_Tris,		GpuCmd_Sync,	  GpuCmd_Read,
+									   GpuCmd_Flush};
 
 const GpuGeBackend* GpuD3d12_Backend(void)
 {

@@ -105,10 +105,14 @@ typedef struct
 #define GPUGE_TRI_FLOATS 32
 void GpuGe_Tris(const GpuTriState* st, const float* tris, int count);
 
+/* Hands everything queued so far to the back end's thread without waiting, so the card draws while
+ * the emulation goes on. */
+void GpuGe_Flush(void);
 /* Waits for everything queued so far to have been drawn. */
 void GpuGe_Sync(void);
-/* Rows [row0, row1) (target rows) of one target into dst (side 1024 * scale, 16 bit). */
-void GpuGe_Read(int slot, uint16_t* dst, int row0, int row1);
+/* Rows [row0, row1) and columns [col0, col1) (target pixels) of one target into dst (side 1024 * scale,
+ * 16 bit, row stride = side). A back end may write more than the rectangle, never less. */
+void GpuGe_Read(int slot, uint16_t* dst, int row0, int row1, int col0, int col1);
 
 /* One graphics API. Every function follows the GpuGe_ function of the same name. */
 typedef struct GpuGeBackend
@@ -128,7 +132,8 @@ typedef struct GpuGeBackend
 	void (*sprite)(const GpuSprite* s);
 	void (*tris)(const GpuTriState* st, const float* tris, int count);
 	void (*sync)(void);
-	void (*read)(int slot, uint16_t* dst, int row0, int row1);
+	void (*read)(int slot, uint16_t* dst, int row0, int row1, int col0, int col1);
+	void (*flush)(void);
 } GpuGeBackend;
 
 const GpuGeBackend* GpuGl_Backend(void);

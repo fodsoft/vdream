@@ -115,14 +115,20 @@ void GpuGe_Tris(const GpuTriState* st, const float* tris, int count)
 		s_be->tris(st, tris, count);
 }
 
+void GpuGe_Flush(void)
+{
+	if (s_be && s_be->flush)
+		s_be->flush();
+}
+
 void GpuGe_Sync(void)
 {
 	if (s_be)
 		s_be->sync();
 }
 
-void GpuGe_Read(int slot, uint16_t* dst, int row0, int row1)
+void GpuGe_Read(int slot, uint16_t* dst, int row0, int row1, int col0, int col1)
 {
 	if (s_be)
-		s_be->read(slot, dst, row0, row1);
+		s_be->read(slot, dst, row0, row1, col0, col1);
 }

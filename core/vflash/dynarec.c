@@ -15,8 +15,8 @@
 /* Blocks are kept in one array and found through hash chains, so a busy
  * stretch of the address space can never push blocks out of the cache; the
  * only reset is a full flush once the array or the code pool is used up. */
-#define MAX_BLOCKS 32768u
-#define BUCKETS 16384u
+#define DEFAULT_BLOCKS 32768u
+#define DEFAULT_BUCKETS 16384u
 #define HEAT_SIZE 65536
 #define FRONT_SIZE 16384
 /* Translating a block costs about as much as interpreting it a few dozen
@@ -29,7 +29,17 @@
 #define POOL_LOW_WATER (512u * 1024u)
 /* One summary line in the log per this many calls (about ten seconds). */
 #define JIT_LOG_INTERVAL 6000000u
-#define POOL_BYTES (64u << 20)
+#define DEFAULT_POOL_BYTES (64u << 20)
+/* How much of the free RAM the code cache may grow into. Memory is only
+ * committed as blocks are written, so a generous ceiling costs nothing until
+ * a game needs it. */
+#define AHEAD_RAM_ROOMY (3ull << 30)
+#define AHEAD_RAM_PLENTY (6ull << 30)
+/* Code that follows a freshly translated block is translated before it is
+ * reached, up to this many blocks per trigger (see precompile). */
+#define AHEAD_QUEUE 128u
+#define AHEAD_BUDGET_ROOMY 24u
+#define AHEAD_BUDGET_PLENTY 96u
 
 #define OFF_REG(i) ((int32_t)(offsetof(ARM9, r) + 4u * (unsigned)(i)))
 #define OFF_CPSR ((int32_t)offsetof(ARM9, cpsr))
@@ -88,7 +98,8 @@ typedef struct
 	jit_label epi;
 } emit_t;
 
-static uint32_t s_hot = HOT_THRESHOLD;
+static uint32_t s_hot	  = HOT_THRESHOLD;
+static bool s_hot_forced = false;
 
 static struct
 {
@@ -96,6 +107,9 @@ static struct
 	block_t* slots;
 	uint32_t* buckets;
 	uint32_t nblocks;
+	uint32_t max_blocks;
+	uint32_t bucket_mask;
+	uint32_t ahead_budget;
 	heat_t* heat;
 	front_t* front;
 	const block_t* cur;
@@ -120,8 +134,9 @@ static struct
 	uint64_t st_flushes;
 	uint64_t st_helpers;
 	uint64_t st_revalidated;
+	uint64_t st_ahead;
 	uint64_t calls;
-	uint64_t last_blocks, last_insns, last_stepped, last_translated, last_flushes, last_helpers, last_revalidated;
+	uint64_t last_blocks, last_insns, last_stepped, last_translated, last_flushes, last_helpers, last_revalidated, last_ahead;
 } g;
 
 static const uint16_t cond_tab[16] = {0xF0F0, 0x0F0F, 0xCCCC, 0x3333, 0xFF00, 0x00FF, 0xAAAA, 0x5555,
@@ -1206,38 +1221,73 @@ static bool translate(uint32_t pc, const uint32_t* words, uint32_t max_words, bl
 	return true;
 }
 
+/* Sizes the caches from the RAM the machine has to spare. With plenty of it
+ * the recompiler stops waiting for code to prove itself hot: whatever a block
+ * can reach is translated ahead of time and stays resident, so a game runs
+ * from native code almost from the first frame. */
+static void tune(uint32_t* pool_bytes)
+{
+	uint64_t ram = jit_available_ram();
+
+	g.max_blocks   = DEFAULT_BLOCKS;
+	g.bucket_mask  = DEFAULT_BUCKETS - 1;
+	g.ahead_budget = 0;
+	*pool_bytes	   = DEFAULT_POOL_BYTES;
+	if (ram >= AHEAD_RAM_PLENTY)
+	{
+		g.max_blocks   = DEFAULT_BLOCKS * 8;
+		g.bucket_mask  = DEFAULT_BUCKETS * 8 - 1;
+		g.ahead_budget = AHEAD_BUDGET_PLENTY;
+		*pool_bytes	   = 512u << 20;
+	}
+	else if (ram >= AHEAD_RAM_ROOMY)
+	{
+		g.max_blocks   = DEFAULT_BLOCKS * 4;
+		g.bucket_mask  = DEFAULT_BUCKETS * 4 - 1;
+		g.ahead_budget = AHEAD_BUDGET_ROOMY;
+		*pool_bytes	   = 256u << 20;
+	}
+	if (!s_hot_forced)
+		s_hot = g.ahead_budget ? 1 : HOT_THRESHOLD;
+	Log_Info("V.Flash JIT", "%llu MiB of RAM available: code cache up to %u MiB, %u blocks, %s", (unsigned long long)(ram >> 20), (unsigned)(*pool_bytes >> 20),
+			 (unsigned)g.max_blocks, g.ahead_budget ? "translating ahead of execution" : "translating hot code only");
+}
+
+static void release(void)
+{
+	free(g.slots);
+	free(g.buckets);
+	free(g.heat);
+	free(g.front);
+	g.slots	  = NULL;
+	g.buckets = NULL;
+	g.heat	  = NULL;
+	g.front	  = NULL;
+}
+
 static bool init(void)
 {
+	uint32_t pool_bytes;
+
 	if (g.ready)
 		return true;
 	if (g.failed || !jit_host_supported())
 		return false;
-	g.slots	  = (block_t*)calloc(MAX_BLOCKS, sizeof(block_t));
-	g.buckets = (uint32_t*)calloc(BUCKETS, sizeof(uint32_t));
-	g.heat	= (heat_t*)calloc(HEAT_SIZE, sizeof(heat_t));
-	g.front = (front_t*)calloc(FRONT_SIZE, sizeof(front_t));
-	if (!g.slots || !g.buckets || !g.heat || !g.front || !jit_pool_create(&g.pool, POOL_BYTES))
+	tune(&pool_bytes);
+	g.slots	  = (block_t*)calloc(g.max_blocks, sizeof(block_t));
+	g.buckets = (uint32_t*)calloc((size_t)g.bucket_mask + 1, sizeof(uint32_t));
+	g.heat	  = (heat_t*)calloc(HEAT_SIZE, sizeof(heat_t));
+	g.front	  = (front_t*)calloc(FRONT_SIZE, sizeof(front_t));
+	if (!g.slots || !g.buckets || !g.heat || !g.front || !jit_pool_create(&g.pool, pool_bytes))
 	{
-		free(g.slots);
-		free(g.buckets);
-		free(g.heat);
-		free(g.front);
-		g.slots	 = NULL;
-		g.buckets = NULL;
-		g.heat	 = NULL;
-		g.front	 = NULL;
+		release();
 		g.failed = true;
 		return false;
 	}
 	if (!build_stubs())
 	{
 		jit_pool_destroy(&g.pool);
-		free(g.slots);
-		free(g.buckets);
-		free(g.heat);
-		g.slots	 = NULL;
-		g.buckets = NULL;
-		g.heat	 = NULL;
+		release();
 		g.failed = true;
 		return false;
 	}
@@ -1254,7 +1304,8 @@ void ArmJit_GetStats(uint64_t* blocks, uint64_t* block_insns, uint64_t* stepped)
 
 void ArmJit_SetHotThreshold(uint32_t runs)
 {
-	s_hot = runs;
+	s_hot		 = runs;
+	s_hot_forced = true;
 }
 
 uint32_t ArmJit_PoolUsed(void)
@@ -1275,7 +1326,7 @@ static void rebuild(void)
 	memset(g.front, 0, (size_t)FRONT_SIZE * sizeof(front_t));
 	g.epoch++;
 	g.nblocks = 0;
-	memset(g.buckets, 0, BUCKETS * sizeof(uint32_t));
+	memset(g.buckets, 0, ((size_t)g.bucket_mask + 1) * sizeof(uint32_t));
 	if (!build_stubs())
 		g.ready = false;
 }
@@ -1317,7 +1368,7 @@ void ArmJit_Flush(void)
 	memset(g.front, 0, (size_t)FRONT_SIZE * sizeof(front_t));
 	g.epoch++;
 	g.nblocks = 0;
-	memset(g.buckets, 0, BUCKETS * sizeof(uint32_t));
+	memset(g.buckets, 0, ((size_t)g.bucket_mask + 1) * sizeof(uint32_t));
 }
 
 void ArmJit_Shutdown(void)
@@ -1325,10 +1376,7 @@ void ArmJit_Shutdown(void)
 	if (g.ready)
 	{
 		jit_pool_destroy(&g.pool);
-		free(g.slots);
-		free(g.buckets);
-		free(g.heat);
-		free(g.front);
+		release();
 	}
 	memset(&g, 0, sizeof g);
 }
@@ -1414,6 +1462,93 @@ static bool translate_into(block_t* blk, uint32_t pc, const uint32_t* words, uin
 	return ok;
 }
 
+/* True when some block (current or stale) already exists for pc. */
+static bool has_block(uint32_t pc)
+{
+	for (uint32_t i = g.buckets[hash_pc(pc) & g.bucket_mask]; i; i = g.slots[i - 1].next)
+		if (g.slots[i - 1].pc == pc)
+			return true;
+	return false;
+}
+
+/* Addresses a block can lead to without going through a register: the target
+ * of its closing branch and the instruction after it, wherever execution can
+ * fall through or come back to (a call returns there). */
+static void successors(const block_t* blk, uint32_t* queue, uint32_t* tail)
+{
+	uint32_t insn = blk->words[blk->n - 1];
+	uint32_t ipc  = blk->pc + 4 * (blk->n - 1);
+	bool cond	  = (insn >> 28) != 14;
+	bool next	  = false;
+
+	if (is_branch(insn))
+	{
+		if (*tail < AHEAD_QUEUE)
+			queue[(*tail)++] = ipc + 8 + (uint32_t)((int32_t)(insn << 8) >> 6);
+		next = cond || (insn & (1u << 24));
+	}
+	else if (((insn >> 24) & 15) == 15)
+		next = true; /* a software interrupt returns to the next instruction */
+	else
+		next = cond || !ends_block(insn);
+	if (next && *tail < AHEAD_QUEUE)
+		queue[(*tail)++] = ipc + 4;
+}
+
+/* Translates the code a fresh block leads to before the game gets there, and
+ * the code that one leads to in turn, until the budget is spent. What is
+ * reachable through direct branches ends up compiled and resident, so only
+ * computed jumps still wait for a first visit. Nothing here can change what
+ * runs: a block is only ever entered through lookup, which checks it against
+ * memory first, and bytes that are not code simply fail to translate. */
+static void precompile(ARM9* cpu, const block_t* root)
+{
+	uint32_t queue[AHEAD_QUEUE], head = 0, tail = 0, budget = g.ahead_budget;
+
+	if (!budget)
+		return;
+	successors(root, queue, &tail);
+	while (head < tail && budget)
+	{
+		uint32_t pc = queue[head++], want, bucket, in_page;
+		uint32_t words[MAX_BLOCK_INSNS];
+		const uint8_t* h;
+		heat_t* heat;
+		block_t* blk;
+
+		if ((pc & 3) || has_block(pc))
+			continue;
+		if (g.nblocks >= g.max_blocks || g.pool.size - g.pool.used <= POOL_LOW_WATER)
+			return;
+		h = Arm9_FetchPtr(cpu, pc);
+		if (!h)
+			continue;
+		heat = heat_of(pc);
+		if (heat->runs == NEVER_TRANSLATE)
+			continue;
+		in_page = (0x1000u - (pc & 0xFFFu)) / 4;
+		want	= in_page < MAX_BLOCK_INSNS ? in_page : MAX_BLOCK_INSNS;
+		memcpy(words, h, want * 4u);
+		budget--;
+		g.st_ahead++;
+		blk		  = &g.slots[g.nblocks];
+		blk->next = 0;
+		if (!translate_into(blk, pc, words, want))
+		{
+			heat->runs = NEVER_TRANSLATE;
+			continue;
+		}
+		bucket			  = hash_pc(pc) & g.bucket_mask;
+		blk->next		  = g.buckets[bucket];
+		g.buckets[bucket] = ++g.nblocks;
+		blk->epoch		  = g.epoch;
+		blk->gen		  = cpu->cp15.tlb_gen;
+		blk->host		  = h;
+		mark_code(h, pc);
+		successors(blk, queue, &tail);
+	}
+}
+
 static block_t* lookup(ARM9* cpu, uint32_t pc)
 {
 	front_t* front = front_of(pc);
@@ -1425,7 +1560,7 @@ static block_t* lookup(ARM9* cpu, uint32_t pc)
 
 	if (front->pc == pc && front->epoch == g.epoch && front->gen == cpu->cp15.tlb_gen)
 		return front->blk;
-	bucket = hash_pc(pc) & (BUCKETS - 1);
+	bucket = hash_pc(pc) & g.bucket_mask;
 	for (uint32_t i = g.buckets[bucket]; i; i = blk->next)
 	{
 		blk = &g.slots[i - 1];
@@ -1473,10 +1608,10 @@ static block_t* lookup(ARM9* cpu, uint32_t pc)
 
 		if (fresh)
 		{
-			if (g.nblocks >= MAX_BLOCKS)
+			if (g.nblocks >= g.max_blocks)
 			{
 				ArmJit_Flush();
-				bucket = hash_pc(pc) & (BUCKETS - 1);
+				bucket = hash_pc(pc) & g.bucket_mask;
 			}
 			blk		  = &g.slots[g.nblocks];
 			blk->next = 0;
@@ -1494,7 +1629,10 @@ static block_t* lookup(ARM9* cpu, uint32_t pc)
 			blk->gen   = cpu->cp15.tlb_gen;
 			blk->host  = h;
 			mark_code(h, pc);
-			return remember(front, cpu, pc, blk);
+			remember(front, cpu, pc, blk);
+			if (fresh)
+				precompile(cpu, blk);
+			return blk;
 		}
 		if (g.pool.size - g.pool.used > POOL_LOW_WATER)
 		{
@@ -1505,7 +1643,7 @@ static block_t* lookup(ARM9* cpu, uint32_t pc)
 		}
 		ArmJit_Flush();
 		stale  = NULL;
-		bucket = hash_pc(pc) & (BUCKETS - 1);
+		bucket = hash_pc(pc) & g.bucket_mask;
 		heat   = heat_of(pc);
 	}
 	return NULL;
@@ -1524,10 +1662,10 @@ uint64_t ArmJit_Run(ARM9* cpu, uint64_t stop, const int* irqLines, JitIrqFn irq,
 	{
 		Log_Info("V.Flash JIT",
 				 "last %u slices: %llu blocks run (%llu instructions), %llu instructions interpreted, %llu interpreter calls from translated code, "
-				 "%llu blocks revalidated, %llu blocks translated, %llu cache flushes",
+				 "%llu blocks revalidated, %llu blocks translated (%llu ahead of execution), %llu cache flushes",
 				 (unsigned)JIT_LOG_INTERVAL, (unsigned long long)(g.st_blocks - g.last_blocks), (unsigned long long)(g.st_block_insns - g.last_insns),
 				 (unsigned long long)(g.st_stepped - g.last_stepped), (unsigned long long)(g.st_helpers - g.last_helpers),
-				 (unsigned long long)(g.st_revalidated - g.last_revalidated), (unsigned long long)(g.st_translated - g.last_translated),
+				 (unsigned long long)(g.st_revalidated - g.last_revalidated), (unsigned long long)(g.st_translated - g.last_translated), (unsigned long long)(g.st_ahead - g.last_ahead),
 				 (unsigned long long)(g.st_flushes - g.last_flushes));
 		g.last_helpers	  = g.st_helpers;
 		g.last_revalidated = g.st_revalidated;
@@ -1535,6 +1673,7 @@ uint64_t ArmJit_Run(ARM9* cpu, uint64_t stop, const int* irqLines, JitIrqFn irq,
 		g.last_insns = g.st_block_insns;
 		g.last_stepped = g.st_stepped;
 		g.last_translated = g.st_translated;
+		g.last_ahead	  = g.st_ahead;
 		g.last_flushes = g.st_flushes;
 	}
 	while (cpu->cycles < stop)

@@ -4,13 +4,17 @@
 #include "emit_internal.h"
 #include "../platform.h"
 
-#if HOST_CAN_JIT
-#	ifdef _WIN32
-#		define WIN32_LEAN_AND_MEAN
-#		include <windows.h>
-#	else
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#	define WIN32_LEAN_AND_MEAN
+#	include <windows.h>
+#else
+#	include <unistd.h>
+#	if HOST_CAN_JIT
 #		include <sys/mman.h>
-#		include <unistd.h>
 #		ifndef MAP_ANONYMOUS
 #			define MAP_ANONYMOUS MAP_ANON
 #		endif
@@ -20,6 +24,46 @@
 bool jit_host_supported(void)
 {
 	return HOST_CAN_JIT;
+}
+
+uint64_t jit_available_ram(void)
+{
+#ifdef _WIN32
+	MEMORYSTATUSEX m;
+
+	m.dwLength = sizeof m;
+	return GlobalMemoryStatusEx(&m) ? (uint64_t)m.ullAvailPhys : 0;
+#else
+	/* MemAvailable counts the page cache that can be given back, which is
+	 * what a new allocation can really use; sysconf only knows free pages. */
+	FILE* f = fopen("/proc/meminfo", "r");
+
+	if (f)
+	{
+		char line[128];
+
+		while (fgets(line, sizeof line, f))
+		{
+			unsigned long long kb;
+
+			if (sscanf(line, "MemAvailable: %llu kB", &kb) == 1)
+			{
+				fclose(f);
+				return (uint64_t)kb * 1024u;
+			}
+		}
+		fclose(f);
+	}
+#	if defined(_SC_AVPHYS_PAGES) && defined(_SC_PAGESIZE)
+	{
+		long pages = sysconf(_SC_AVPHYS_PAGES), size = sysconf(_SC_PAGESIZE);
+
+		if (pages > 0 && size > 0)
+			return (uint64_t)pages * (uint64_t)size;
+	}
+#	endif
+	return 0;
+#endif
 }
 
 #if HOST_CAN_JIT
