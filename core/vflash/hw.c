@@ -301,7 +301,7 @@ static int IcCurrent(HW* hw, int fiq)
 	/* Lowest line number wins a tie, so the set bits are visited in order. */
 	while (m)
 	{
-		int i = __builtin_ctz(m);
+		int i = CountTrailingZeros(m);
 		m &= m - 1;
 		if (hw->ic.prio[i] < limit)
 		{

@@ -180,13 +180,16 @@ if (VDREAM_GUI_CUBEB)
 		set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
 		set(BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 		set(BUNDLE_SPEEX ON CACHE BOOL "" FORCE)
-		FetchContent_Declare(cubeb GIT_REPOSITORY https://github.com/mozilla/cubeb.git GIT_TAG dcd7cddafa4b95776cf5d117549ad58e17f23764)
+		# SOURCE_SUBDIR points at a folder without a CMakeLists.txt, so that FetchContent only downloads cubeb
+		# and it is added below with EXCLUDE_FROM_ALL.
+		FetchContent_Declare(cubeb GIT_REPOSITORY https://github.com/mozilla/cubeb.git GIT_TAG dcd7cddafa4b95776cf5d117549ad58e17f23764
+			SOURCE_SUBDIR vdream-download-only)
+		FetchContent_MakeAvailable(cubeb)
 		# cubeb installs its headers from ${CMAKE_SOURCE_DIR}/include, which is only right when cubeb is the
 		# top-level project: inside this one `cmake --install` (the Flatpak build) fails on it. It is linked
-		# statically, so there is nothing of it to install.
-		set(CMAKE_SKIP_INSTALL_RULES ON)
-		FetchContent_MakeAvailable(cubeb)
-		unset(CMAKE_SKIP_INSTALL_RULES)
+		# statically, so there is nothing of it to install: a directory added with EXCLUDE_FROM_ALL is left
+		# out of the install step, and its targets are still built when something links them.
+		add_subdirectory(${cubeb_SOURCE_DIR} ${cubeb_BINARY_DIR} EXCLUDE_FROM_ALL)
 		set(BUILD_SHARED_LIBS ${_vd_shared})
 	endif()
 	if (TARGET cubeb::cubeb)

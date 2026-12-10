@@ -1225,9 +1225,13 @@ static bool translate(uint32_t pc, const uint32_t* words, uint32_t max_words, bl
  * the recompiler stops waiting for code to prove itself hot: whatever a block
  * can reach is translated ahead of time and stays resident, so a game runs
  * from native code almost from the first frame. */
+/* Set when the big caches could not be allocated: the next attempt uses the default sizes. */
+static bool s_modest;
+
 static void tune(uint32_t* pool_bytes)
 {
-	uint64_t ram = jit_available_ram();
+	/* A 32-bit process has no address space for caches of hundreds of MiB, whatever the RAM of the machine. */
+	uint64_t ram = (s_modest || sizeof(void*) < 8) ? 0 : jit_available_ram();
 
 	g.max_blocks   = DEFAULT_BLOCKS;
 	g.bucket_mask  = DEFAULT_BUCKETS - 1;
@@ -1273,6 +1277,7 @@ static bool init(void)
 		return true;
 	if (g.failed || !jit_host_supported())
 		return false;
+retry:
 	tune(&pool_bytes);
 	g.slots	  = (block_t*)calloc(g.max_blocks, sizeof(block_t));
 	g.buckets = (uint32_t*)calloc((size_t)g.bucket_mask + 1, sizeof(uint32_t));
@@ -1281,6 +1286,11 @@ static bool init(void)
 	if (!g.slots || !g.buckets || !g.heat || !g.front || !jit_pool_create(&g.pool, pool_bytes))
 	{
 		release();
+		if (g.ahead_budget && !s_modest)
+		{
+			s_modest = true;
+			goto retry;
+		}
 		g.failed = true;
 		return false;
 	}
