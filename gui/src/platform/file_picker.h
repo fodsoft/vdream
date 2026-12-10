@@ -17,9 +17,13 @@ QString Folder(QWidget* parent, const QString& title, const QString& start = QSt
 /* `filter` is a QFileDialog filter: "Games (*.bin *.chd);;All files (*)". */
 QString File(QWidget* parent, const QString& title, const QString& start = QString(),
 			 const QString& filter = QString());
+/* The same, for a file that the settings remember (a BIOS, a cover): on Android a document that cannot be read in
+ * place is copied to a folder of the program where it stays, instead of a throw-away copy. */
+QString KeptFile(QWidget* parent, const QString& title, const QString& start = QString(),
+				 const QString& filter = QString());
 /* A location the system handed over (a picked document, or the file another app asked to open) as a file path the
- * program can open. Empty when that was not possible or was cancelled. */
-QString Resolve(QWidget* parent, const QString& location);
+ * program can open. Empty when that was not possible or was cancelled. `keep` is as for KeptFile. */
+QString Resolve(QWidget* parent, const QString& location, bool keep = false);
 /* Where to write a file. Android has no "save as" browser: the folder is chosen and the name is the suggestion. */
 QString Save(QWidget* parent, const QString& title, const QString& suggested, const QString& filter = QString());
 } // namespace FilePicker

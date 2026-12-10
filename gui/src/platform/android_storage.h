@@ -32,15 +32,25 @@ void RequestAllFilesAccess();
  * Anything else comes back as it was. */
 QString ToPath(const QString& location);
 
-/* What the system's file picker answered, as a file the core can open. A document that lives on the storage
- * becomes its path; one that has none (a cloud drive, an app's own provider) is copied into the app's folder
- * first, and `progress` (percent in, false to cancel) is called while that happens. Empty when it failed or
- * was cancelled. */
 /* The file another app asked V.Dream to open ("Open with"), once: the activity's intent is emptied when it is
  * taken. Empty when there is none, and on every system but Android. */
 QString TakeIntentFile();
 
-QString ToLocalFile(const QString& location, const std::function<bool(int)>& progress = nullptr);
+/* What the system's file picker answered, as a file the core can open. A document that lives on the storage
+ * and can be read becomes its path; one that has none (a cloud drive, an app's own provider) or that this app is
+ * not allowed to read is copied into the app's folder first, and `progress` (percent in, false to cancel) is
+ * called while that happens. Empty when it failed or was cancelled.
+ *
+ * `keep` is for a file the settings remember (a BIOS, a cover): its copy stays where it is. Without it the copy is
+ * a throw-away one, and only the last of them is kept. */
+QString ToLocalFile(const QString& location, const std::function<bool(int)>& progress = nullptr, bool keep = false);
+
+/* True when the program can open this path for reading. */
+bool CanRead(const QString& path);
+
+/* A few lines that say why a path cannot be used (it is not there, it is not readable, the access to the files is
+ * off, which volumes the system shows): for the message the user can send when a drive does not work. */
+QString Describe(const QString& path);
 } // namespace AndroidStorage
 
 #endif

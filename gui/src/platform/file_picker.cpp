@@ -58,6 +58,12 @@ QString Folder(QWidget* parent, const QString& title, const QString& start)
 		return (QString());
 	}
 	AskForAccess(parent);
+	if (!QFileInfo(path).isDir() || !QFileInfo(path).isReadable())
+	{
+		Dialogs::Warning(parent, title,
+						 QObject::tr("V.Dream cannot read that folder, so it will look empty.\n\n%1")
+							 .arg(AndroidStorage::Describe(path)));
+	}
 	return (path);
 #else
 	return (QFileDialog::getExistingDirectory(parent, title, start));
@@ -82,9 +88,34 @@ QString File(QWidget* parent, const QString& title, const QString& start, const 
 #endif
 }
 
-QString Resolve(QWidget* parent, const QString& location)
+QString KeptFile(QWidget* parent, const QString& title, const QString& start, const QString& filter)
 {
 #ifdef Q_OS_ANDROID
+	Q_UNUSED(start);
+	Q_UNUSED(filter);
+	const QString picked = QFileDialog::getOpenFileName(parent, title, QString(), QString());
+
+	if (picked.isEmpty())
+		return (QString());
+
+	return (Resolve(parent, picked, true));
+#else
+	return (File(parent, title, start, filter));
+#endif
+}
+
+QString Resolve(QWidget* parent, const QString& location, bool keep)
+{
+#ifdef Q_OS_ANDROID
+	/* a file on the storage that this app may not read yet: say why before the copy is made instead */
+	const QUrl asUrl(location);
+	const QString wanted = AndroidStorage::ToPath(asUrl.isLocalFile() ? asUrl.toLocalFile() : location);
+
+	if (!wanted.startsWith(QLatin1String("content://")) && !AndroidStorage::CanRead(wanted))
+		AskForAccess(parent);
+	if (AndroidStorage::CanRead(wanted))
+		return (wanted);
+
 	QProgressDialog* progress		= nullptr;
 	Dialogs::Presenter* presenter	= nullptr;
 	const QString path		  = AndroidStorage::ToLocalFile(location,
@@ -102,15 +133,18 @@ QString Resolve(QWidget* parent, const QString& location)
 																progress->setValue(percent);
 																QApplication::processEvents();
 																return (!progress->wasCanceled());
-															});
+															},
+															keep);
 
 	delete presenter;
 	delete progress;
 	if (path.isEmpty())
-		Dialogs::Warning(parent, QObject::tr("Open ROM"), QObject::tr("That file could not be read."));
+		Dialogs::Warning(parent, QObject::tr("Open ROM"),
+						 QObject::tr("That file could not be read.\n\n%1").arg(AndroidStorage::Describe(wanted)));
 	return (path);
 #else
 	Q_UNUSED(parent);
+	Q_UNUSED(keep);
 	const QUrl url(location);
 
 	return (url.isLocalFile() ? url.toLocalFile() : location);

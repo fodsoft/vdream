@@ -663,7 +663,7 @@ QWidget* SettingsDialog::BuildGeneralTab()
 		connect(browse, &QPushButton::clicked, this,
 				[this, c]()
 				{
-					const QString file = FilePicker::File(this, tr("BIOS file"), m_biosPath[c]->text());
+					const QString file = FilePicker::KeptFile(this, tr("BIOS file"), m_biosPath[c]->text());
 
 					if (!file.isEmpty())
 						m_biosPath[c]->setText(file);

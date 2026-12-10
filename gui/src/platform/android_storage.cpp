@@ -170,28 +170,45 @@ void RequestAllFilesAccess()
 #endif
 }
 
+namespace
+{
+/* The ids a content:// address of the documents system names: .../tree/<tree id>[/document/<document id>]. The
+ * ids hold slashes (primary:Download/Games), which the address writes as %2F: the segments are split before they
+ * are decoded, so that a folder inside a folder stays whole. */
+struct DocumentIds
+{
+	QString tree;
+	QString document;
+};
+
+DocumentIds ParseIds(const QUrl& url)
+{
+	DocumentIds ids;
+	const QStringList parts = url.path(QUrl::FullyEncoded).split(QLatin1Char('/'), Qt::SkipEmptyParts);
+
+	for (int i = 0; i + 1 < parts.size(); i++)
+	{
+		if (parts.at(i) == QLatin1String("tree") && ids.tree.isEmpty())
+			ids.tree = QUrl::fromPercentEncoding(parts.at(i + 1).toUtf8());
+		else if (parts.at(i) == QLatin1String("document") && ids.document.isEmpty())
+			ids.document = QUrl::fromPercentEncoding(parts.at(i + 1).toUtf8());
+	}
+	return (ids);
+}
+} // namespace
+
 QString ToPath(const QString& location)
 {
 	if (!location.startsWith(QLatin1String("content://")))
 		return (location);
 
 	const QUrl url(location);
-	const QString path = url.path(); /* decoded: /tree/primary:Games/document/primary:Games/Sub */
-	QString id;
+	const DocumentIds ids = ParseIds(url);
+	/* the document names the folder or file when there is one; the tree is where the picker was opened */
+	const QString id = !ids.document.isEmpty() ? ids.document : ids.tree;
 
-	/* the document names the folder when there is one; the tree is where the picker was opened */
-	const int document = path.indexOf(QLatin1String("/document/"));
-	const int tree	   = path.indexOf(QLatin1String("/tree/"));
-
-	if (document >= 0)
-		id = path.mid(document + 10);
-	else if (tree >= 0)
-		id = path.mid(tree + 6);
-	else
+	if (id.isEmpty())
 		return (location);
-	if (id.contains(QLatin1Char('/')) && document < 0)
-		id = id.left(id.indexOf(QLatin1Char('/')));
-
 	if (id.startsWith(QLatin1String("raw:"))) /* the Downloads provider */
 		return (QDir::cleanPath(id.mid(4)));
 
@@ -201,11 +218,17 @@ QString ToPath(const QString& location)
 
 	if (colon < 0)
 		return (location);
+
 	const QString volume = id.left(colon);
 	const QString inside = id.mid(colon + 1);
-	const QString root	 = volume == QLatin1String("primary") ? QStringLiteral("/storage/emulated/0")
-															  : QStringLiteral("/storage/") + volume;
+	QString root;
 
+	if (volume == QLatin1String("primary"))
+		root = QStringLiteral("/storage/emulated/0");
+	else if (volume == QLatin1String("home")) /* the "Documents" entry of the picker */
+		root = QStringLiteral("/storage/emulated/0/Documents");
+	else
+		root = QStringLiteral("/storage/") + volume;
 	return (QDir::cleanPath(root + QLatin1Char('/') + inside));
 }
 
@@ -242,14 +265,39 @@ QString TakeIntentFile()
 #endif
 }
 
-QString ToLocalFile(const QString& location, const std::function<bool(int)>& progress)
+bool CanRead(const QString& path)
 {
-	const QString path = ToPath(location);
+	if (path.isEmpty() || path.startsWith(QLatin1String("content://")))
+		return (false);
 
-	if (!path.startsWith(QLatin1String("content://")) && QFileInfo::exists(path))
+	/* exists() can say yes for what open() refuses (no permission), so the file is really opened */
+	QFile file(path);
+
+	return (QFileInfo(path).isFile() && file.open(QIODevice::ReadOnly));
+}
+
+QString Describe(const QString& path)
+{
+	const QFileInfo info(path);
+	const QStringList mounts = QDir(QStringLiteral("/storage")).entryList(QDir::AllDirs | QDir::NoDotAndDotDot);
+	auto yes				 = [](bool value) { return (value ? QObject::tr("yes") : QObject::tr("no")); };
+
+	return (QObject::tr("Path: %1\nIt exists: %2\nIt can be read: %3\nAccess to all files: %4\nVolumes in /storage: %5")
+				.arg(path, yes(info.exists()), yes(info.isReadable()), yes(HasAllFilesAccess()),
+					 mounts.isEmpty() ? QObject::tr("(none visible)") : mounts.join(QLatin1String(", "))));
+}
+
+QString ToLocalFile(const QString& asked, const std::function<bool(int)>& progress, bool keep)
+{
+	/* a file:// address is a plain path */
+	const QUrl asUrl(asked);
+	const QString location = asUrl.isLocalFile() ? asUrl.toLocalFile() : asked;
+	const QString path	   = ToPath(location);
+
+	if (!path.startsWith(QLatin1String("content://")) && CanRead(path))
 		return (path);
 	if (!location.startsWith(QLatin1String("content://")))
-		return (path);
+		return (QString());
 
 	QFile in(location);
 
@@ -257,25 +305,28 @@ QString ToLocalFile(const QString& location, const std::function<bool(int)>& pro
 		return (QString());
 
 	/* the display name decides the extension, which is how the core tells a disc from a cartridge */
-	QString name = QFileInfo(location).fileName();
+	QString name = QUrl(location).fileName();
 
 	if (!name.contains(QLatin1Char('.')))
-		name = QUrl(location).fileName();
-	name.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
+		name = QFileInfo(location).fileName();
+	name.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|%]")), QStringLiteral("_"));
 	if (name.isEmpty())
 		name = QStringLiteral("game");
 	if (!name.contains(QLatin1Char('.')))
 		name += QStringLiteral(".bin");
 
-	const QString folder = AppPaths::DataDir() + QStringLiteral("/imports");
+	const QString folder = AppPaths::DataDir() + (keep ? QStringLiteral("/files") : QStringLiteral("/imports"));
 	const QString target = folder + QLatin1Char('/') + name;
 
 	QDir().mkpath(folder);
-	/* only the last file opened this way is kept */
-	for (const QFileInfo& old : QDir(folder).entryInfoList(QDir::Files))
-		QFile::remove(old.absoluteFilePath());
+	/* a throw-away copy: only the last file opened this way is kept */
+	if (!keep)
+		for (const QFileInfo& old : QDir(folder).entryInfoList(QDir::Files))
+			QFile::remove(old.absoluteFilePath());
 
-	QFile out(target);
+	/* written beside the target and renamed at the end, so that a cancelled or failed copy leaves the old one */
+	const QString partial = target + QStringLiteral(".part");
+	QFile out(partial);
 
 	if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
 		return (QString());
@@ -288,16 +339,24 @@ QString ToLocalFile(const QString& location, const std::function<bool(int)>& pro
 	{
 		if (out.write(chunk) != chunk.size())
 		{
-			out.remove();
+			out.close();
+			QFile::remove(partial);
 			return (QString());
 		}
 		done += chunk.size();
 		if (progress && !progress(total > 0 ? int(done * 100 / total) : 0))
 		{
 			out.close();
-			QFile::remove(target);
+			QFile::remove(partial);
 			return (QString());
 		}
+	}
+	out.close();
+	QFile::remove(target);
+	if (!QFile::rename(partial, target))
+	{
+		QFile::remove(partial);
+		return (QString());
 	}
 	return (target);
 }
