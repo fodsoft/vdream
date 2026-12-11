@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "library_model.h"
+#include "platform/android_storage.h"
 #include "settings/settings_manager.h"
 extern "C"
 {
@@ -118,6 +119,40 @@ void ScanFolders(Console console, const ScanParams& params, const std::atomic_bo
 
 	for (const QString& folder : params.folders.value(console))
 	{
+		if (AndroidStorage::IsContent(folder))
+		{
+			/* A folder the program cannot see as a path (an external drive on Android) is listed through the
+			 * system. Its files are not hashed here: that needs them copied, so every one of them is listed and
+			 * the file is copied when the game is started. */
+			QStringList suffixes;
+
+			for (const QString& pattern : filters)
+				suffixes << (pattern.startsWith(QLatin1String("*.")) ? pattern.mid(2) : pattern).toLower();
+
+			const QList<AndroidStorage::Document> documents =
+				AndroidStorage::ListTree(folder, params.recursive, suffixes, [&cancel]() { return (bool)cancel; });
+
+			for (const AndroidStorage::Document& document : documents)
+			{
+				if (cancel)
+					break;
+				if (seen.contains(document.uri))
+					continue;
+				seen.insert(document.uri);
+
+				GameEntry entry;
+
+				entry.fileTitle = TitleOf(QFileInfo(document.name));
+				entry.title		= entry.fileTitle;
+				entry.fileName	= document.name;
+				entry.filePath	= document.uri;
+				entry.console	= console;
+				entry.sizeBytes = document.size;
+				mine.append(entry);
+				tick(0);
+			}
+			continue;
+		}
 		if (!QDir(folder).exists())
 			continue;
 
@@ -159,18 +194,23 @@ void ScanFolders(Console console, const ScanParams& params, const std::atomic_bo
 	 * setting asks for the .bin files as well. */
 	if (console == CONSOLE_VFLASH && !params.binNextToCue)
 	{
+		/* the name of a disc without its extension, in the folder it is in */
+		auto discKey = [](const GameEntry& e)
+		{
+			if (AndroidStorage::IsContent(e.filePath))
+				return (e.filePath.left(e.filePath.lastIndexOf(QLatin1Char('.'))).toLower());
+			const QFileInfo info(e.filePath);
+
+			return (info.dir().absoluteFilePath(info.completeBaseName()).toLower());
+		};
 		QSet<QString> cues;
 
 		for (const GameEntry& e : mine)
 			if (e.fileName.endsWith(".cue", Qt::CaseInsensitive))
-				cues.insert(QFileInfo(e.filePath).dir().absoluteFilePath(QFileInfo(e.filePath).completeBaseName()).toLower());
+				cues.insert(discKey(e));
 		mine.erase(std::remove_if(mine.begin(), mine.end(),
 								  [&](const GameEntry& e)
-								  {
-									  return (e.fileName.endsWith(".bin", Qt::CaseInsensitive) &&
-											  cues.contains(QFileInfo(e.filePath).dir().absoluteFilePath(
-																QFileInfo(e.filePath).completeBaseName()).toLower()));
-								  }),
+								  { return (e.fileName.endsWith(".bin", Qt::CaseInsensitive) && cues.contains(discKey(e))); }),
 				   mine.end());
 	}
 	out.found += mine;

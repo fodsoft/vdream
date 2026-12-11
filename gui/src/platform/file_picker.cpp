@@ -48,23 +48,12 @@ QString Folder(QWidget* parent, const QString& title, const QString& start)
 	if (picked.isEmpty())
 		return (QString());
 
-	const QString path = AndroidStorage::ToPath(picked);
-
-	if (path.startsWith(QLatin1String("content://")))
-	{
-		Dialogs::Warning(parent, title,
-							 QObject::tr("That place is not on the phone's storage, an SD card or a USB drive, so the "
-										 "games in it cannot be read. Choose a folder from one of them."));
-		return (QString());
-	}
-	AskForAccess(parent);
-	if (!QFileInfo(path).isDir() || !QFileInfo(path).isReadable())
-	{
-		Dialogs::Warning(parent, title,
-						 QObject::tr("V.Dream cannot read that folder, so it will look empty.\n\n%1")
-							 .arg(AndroidStorage::Describe(path)));
-	}
-	return (path);
+	/* kept for the next time the program starts, and read as a path when the program can see it (a plugged
+	 * drive may not be visible as one) */
+	AndroidStorage::KeepAccess(picked);
+	if (!AndroidStorage::IsContent(AndroidStorage::Usable(picked)))
+		AskForAccess(parent);
+	return (AndroidStorage::Usable(picked));
 #else
 	return (QFileDialog::getExistingDirectory(parent, title, start));
 #endif
@@ -157,6 +146,13 @@ QString Save(QWidget* parent, const QString& title, const QString& suggested, co
 	Q_UNUSED(filter);
 	const QString dir = Folder(parent, title);
 
+	if (AndroidStorage::IsContent(dir))
+	{
+		Dialogs::Warning(parent, title,
+						 QObject::tr("Files can only be saved in a folder of the phone's storage that V.Dream can "
+									 "read. Choose another folder."));
+		return (QString());
+	}
 	return (dir.isEmpty() ? QString() : dir + QLatin1Char('/') + QFileInfo(suggested).fileName());
 #else
 	return (QFileDialog::getSaveFileName(parent, title, suggested, filter));

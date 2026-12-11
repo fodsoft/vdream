@@ -134,6 +134,23 @@ EmbeddedGameWidget::EmbeddedGameWidget(QWidget* parent) : QWidget(parent)
 	m_touch = new TouchControls(this);
 	m_touch->hide();
 	connect(m_touch, &TouchControls::MenuRequested, this, [this]() { SetQuickMenu(true); });
+	/* the free camera with fingers: what the right mouse button and the wheel do on a computer */
+	connect(m_touch, &TouchControls::CameraDrag, this,
+			[this](const QPointF& d)
+			{
+				if (!FreeCamOn() || m_quickMenuOpen)
+					return;
+				if (m_console == CONSOLE_VFLASH)
+					Core_FreeCamRotate(qBound(-1.0f, (float)d.x() / 6.0f, 1.0f), qBound(-1.0f, (float)-d.y() / 6.0f, 1.0f));
+				else
+					Core_FreeCamMove(qBound(-1.0f, (float)-d.x() / 4.0f, 1.0f), qBound(-1.0f, (float)d.y() / 4.0f, 1.0f), 0);
+			});
+	connect(m_touch, &TouchControls::CameraZoom, this,
+			[this](qreal delta)
+			{
+				if (FreeCamOn() && !m_quickMenuOpen && m_console == CONSOLE_VFLASH)
+					Core_FreeCamMove(0, 0, qBound(-3.0f, (float)delta / 12.0f, 3.0f));
+			});
 	connect(m_touch, &TouchControls::EditFinished, this,
 			[this]()
 			{
@@ -1156,9 +1173,16 @@ void EmbeddedGameWidget::SetFreeCam(bool on)
 		return;
 	Core_FreeCamEnable(on);
 	m_looking = false;
-	Message(on ? (m_console == CONSOLE_VFLASH ? tr("Free camera on: move with I/J/K/L/U/O, look with the keypad or the right mouse button")
-											   : tr("Free camera on: move the picture with I/J/K/L or the right mouse button"))
-			   : tr("Free camera off"));
+	if (m_touch)
+		m_touch->SetFreeCam(on);
+	if (on && TouchControls::ShouldBeShown())
+		Message(m_console == CONSOLE_VFLASH ? tr("Free camera on: drag to look around, pinch to move forward and back")
+											: tr("Free camera on: drag to move the picture"));
+	else
+		Message(on ? (m_console == CONSOLE_VFLASH
+						  ? tr("Free camera on: move with I/J/K/L/U/O, look with the keypad or the right mouse button")
+						  : tr("Free camera on: move the picture with I/J/K/L or the right mouse button"))
+				   : tr("Free camera off"));
 	emit FreeCamChanged(Core_FreeCamEnabled());
 }
 
@@ -1182,6 +1206,12 @@ void EmbeddedGameWidget::FreeCamPoll(quint64 held)
 void EmbeddedGameWidget::keyPressEvent(QKeyEvent* event)
 {
 	event->accept(); /* an unhandled Back key would close the whole app on Android */
+	if (event->key() == Qt::Key_Back && !event->isAutoRepeat() && !m_editingTouch)
+	{
+		/* the Back button of the phone opens the menu, and closes it again */
+		SetQuickMenu(!m_quickMenuOpen);
+		return;
+	}
 	if (m_quickMenuOpen)
 	{
 		/* The menu is driven from the keyboard too; those keys never reach the game. */
@@ -1267,15 +1297,60 @@ void EmbeddedGameWidget::mousePressEvent(QMouseEvent* event)
 		m_input.MouseButton(event->button(), true);
 		return;
 	}
-	const int hit = MenuItemAt(event->pos());
-
-	if (hit >= 0)
-		MenuActivate(hit, event->button() == Qt::RightButton ? -1 : 1);
+	if (event->button() == Qt::RightButton)
+	{
+		/* a right click steps a value back, at once */
+		MenuActivate(MenuItemAt(event->pos()), -1);
+		update();
+		return;
+	}
+	/* A touch can be the start of a scroll: the row is chosen when the finger is lifted without having moved. */
+	if (m_menuGlide)
+		m_menuGlide->stop();
+	m_menuPress		  = event->pos();
+	m_menuPressRow	  = MenuItemAt(event->pos());
+	m_menuPressScroll = m_menuScroll;
+	m_menuDragging	  = false;
+	m_menuVelocity	  = 0.0;
+	m_menuMoveClock.restart();
+	if (m_menuPressRow >= 0)
+		m_menuFocus = m_menuPressRow;
 	update();
 }
 
 void EmbeddedGameWidget::mouseReleaseEvent(QMouseEvent* event)
 {
+	if (m_quickMenuOpen && event->button() == Qt::LeftButton)
+	{
+		if (m_menuDragging)
+		{
+			m_menuDragging = false;
+			/* a fling goes on a little by itself */
+			if (qAbs(m_menuVelocity) > 120.0 && m_menuMoveClock.elapsed() < 90)
+			{
+				if (!m_menuGlide)
+				{
+					m_menuGlide = new QTimer(this);
+					m_menuGlide->setInterval(16);
+					connect(m_menuGlide, &QTimer::timeout, this,
+							[this]()
+							{
+								ScrollMenu(m_menuScroll - qRound(m_menuVelocity * 0.016));
+								m_menuVelocity *= 0.93;
+								if (qAbs(m_menuVelocity) < 25.0)
+									m_menuGlide->stop();
+								update();
+							});
+				}
+				m_menuGlide->start();
+			}
+		}
+		else if (m_menuPressRow >= 0 && MenuItemAt(event->pos()) == m_menuPressRow)
+			MenuActivate(m_menuPressRow, 1);
+		m_menuPressRow = -1;
+		update();
+		return;
+	}
 	if (m_looking && event->button() == Qt::RightButton)
 	{
 		m_looking = false;
@@ -1287,6 +1362,23 @@ void EmbeddedGameWidget::mouseReleaseEvent(QMouseEvent* event)
 /* Free camera: dragging with the right button looks around (V.Flash) or pans the picture. */
 void EmbeddedGameWidget::mouseMoveEvent(QMouseEvent* event)
 {
+	if (m_quickMenuOpen && (event->buttons() & Qt::LeftButton))
+	{
+		const int moved = event->pos().y() - m_menuPress.y();
+
+		if (!m_menuDragging && qAbs(moved) > qMax(10, height() / 60))
+			m_menuDragging = true;
+		if (m_menuDragging)
+		{
+			const qint64 ms	 = qMax<qint64>(1, m_menuMoveClock.restart());
+			const int before = m_menuScroll;
+
+			ScrollMenu(m_menuPressScroll - moved);
+			m_menuVelocity = 0.6 * m_menuVelocity + 0.4 * (before - m_menuScroll) * 1000.0 / ms;
+			update();
+		}
+		return;
+	}
 	if (m_quickMenuOpen)
 	{
 		const int hit = MenuItemAt(event->pos());
@@ -1318,7 +1410,7 @@ void EmbeddedGameWidget::wheelEvent(QWheelEvent* event)
 {
 	if (m_quickMenuOpen)
 	{
-		MenuMove(event->angleDelta().y() > 0 ? -1 : 1);
+		ScrollMenu(m_menuScroll - event->angleDelta().y() / 2);
 		event->accept();
 		update();
 		return;
@@ -1547,6 +1639,15 @@ void EmbeddedGameWidget::BuildMainPage()
 	if (!m_bootBios)
 		AddMenuItem(tr("Game Properties"), QString(),
 					[this](int) { emit GamePropertiesRequested(m_console, m_romPath); });
+	AddMenuItem(tr("Free Camera"), onOff(FreeCamOn()),
+				[this](int)
+				{
+					SetFreeCam(!FreeCamOn());
+					BuildMenu();
+				},
+				true);
+	if (FreeCamOn())
+		AddMenuItem(tr("Reset Camera"), QString(), [this](int) { Core_FreeCamReset(); });
 	AddMenuItem(tr("Settings"), QString(), [this](int) { emit SettingsRequested(); });
 	AddMenuItem(tr("Debugger"), QString(), [this](int) { emit DebuggerRequested(); });
 	AddMenuItem(tr("Close Game"), QString(),
@@ -1575,6 +1676,7 @@ void EmbeddedGameWidget::MenuMove(int delta)
 
 	if (n > 0)
 		m_menuFocus = ((m_menuFocus + delta) % n + n) % n;
+	ShowFocusedRow();
 }
 
 void EmbeddedGameWidget::MenuActivate(int index, int direction)
@@ -1606,16 +1708,45 @@ void EmbeddedGameWidget::LayoutMenu()
 
 	const int top	= m_menuHeader.bottom() + 1 + margin / 2;
 	const int avail = qMax(0, m_menuFooter.top() - margin / 2 - top);
-	const int rowH	= qBound(40, avail / qMax(1, n), 68);
-	const int total = rowH * n;
+	/* rows a finger can hit; when they do not all fit the list scrolls */
+	const int rowH = TouchControls::ShouldBeShown() ? qBound(54, h / 8, 84) : qBound(40, avail / qMax(1, n), 68);
 
-	m_menuList = QRect(margin, top, w - 2 * margin, avail);
-	if (total > avail)
-		m_menuScroll = qBound(0, m_menuFocus * rowH - (avail - rowH) / 2, total - avail);
-	else
-		m_menuScroll = 0;
+	m_menuList	 = QRect(margin, top, w - 2 * margin, avail);
+	m_menuScroll = qBound(0, m_menuScroll, qMax(0, rowH * n - avail));
 	for (int i = 0; i < n; i++)
 		m_menu[i].rect = QRect(margin, top - m_menuScroll + i * rowH, w - 2 * margin, rowH);
+}
+
+/* Moves the list to `offset` pixels from its top, within its ends. */
+void EmbeddedGameWidget::ScrollMenu(int offset)
+{
+	if (m_menu.isEmpty())
+		return;
+
+	const int rowH	= m_menu.first().rect.height();
+	const int total = rowH * (int)m_menu.size();
+	const int top	= m_menuList.top();
+	const int last	= qMax(0, total - m_menuList.height());
+
+	m_menuScroll = qBound(0, offset, last);
+	for (int i = 0; i < m_menu.size(); i++)
+		m_menu[i].rect.moveTop(top - m_menuScroll + i * rowH);
+	if (m_menuGlide && (m_menuScroll == 0 || m_menuScroll == last))
+		m_menuGlide->stop();
+}
+
+/* The list moves only as far as needed to show the row the keys or the pad are on. */
+void EmbeddedGameWidget::ShowFocusedRow()
+{
+	if (m_menuFocus < 0 || m_menuFocus >= m_menu.size())
+		return;
+
+	const QRect row = m_menu[m_menuFocus].rect;
+
+	if (row.top() < m_menuList.top())
+		ScrollMenu(m_menuScroll - (m_menuList.top() - row.top()));
+	else if (row.bottom() > m_menuList.bottom())
+		ScrollMenu(m_menuScroll + (row.bottom() - m_menuList.bottom()));
 }
 
 /* The game's cover next to its name, or the console's own picture when it has none. */

@@ -51,6 +51,20 @@ extern "C"
 
 namespace
 {
+/* A folder of the ROM lists: shown by a readable name, remembered by what the system or the user gave. A folder
+ * that is already in the list is not added twice. */
+void AddFolderItem(QListWidget* list, const QString& location)
+{
+	for (int i = 0; i < list->count(); i++)
+		if (list->item(i)->data(Qt::UserRole).toString() == location)
+			return;
+
+	QListWidgetItem* item = new QListWidgetItem(AndroidStorage::DisplayName(location), list);
+
+	item->setData(Qt::UserRole, location);
+	item->setToolTip(location);
+}
+
 const Console kConsoles[] = {CONSOLE_VSMILE, CONSOLE_VSMILEBABY, CONSOLE_VFLASH};
 
 /* Controls table columns. */
@@ -391,13 +405,10 @@ void SettingsDialog::BuildMobileLayout(QVBoxLayout* layout, QDialogButtonBox* bu
 	{
 		QWidget* page		= m_tabs->widget(i);
 		const QString name	= m_tabs->tabText(i);
-		QScrollArea* scroll = new QScrollArea();
-
-		scroll->setFrameShape(QFrame::NoFrame);
-		scroll->setWidgetResizable(true);
-		scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 		m_tabs->removeTab(i);
-		scroll->setWidget(page);
+
+		QScrollArea* scroll = Mobile::VerticalScroll(page);
+
 		m_tabs->insertTab(i, scroll, name);
 	}
 	m_tabs->findChild<QTabBar*>(QString(), Qt::FindDirectChildrenOnly)->hide();
@@ -408,7 +419,7 @@ void SettingsDialog::BuildMobileLayout(QVBoxLayout* layout, QDialogButtonBox* bu
 	top->setObjectName("MobileTopBar");
 	top->setAttribute(Qt::WA_StyledBackground, true);
 	QToolButton* back = new QToolButton(top);
-	back->setIcon(Mobile::Icon(Mobile::Glyph::Back, 26));
+	back->setIcon(Mobile::HeaderIcon(Mobile::Glyph::Back, 26));
 	back->setIconSize(QSize(26, 26));
 	back->setMinimumSize(48, 48);
 	back->setAccessibleName(tr("Back"));
@@ -577,15 +588,16 @@ QWidget* SettingsDialog::BuildGeneralTab()
 		QPushButton* addBtn	  = new QPushButton(tr("Add folder..."), roms);
 		QPushButton* removeBtn = new QPushButton(tr("Remove"), roms);
 
-		m_romFolders[c]->addItems(settings.RomFolders(c));
+		for (const QString& folder : settings.RomFolders(c))
+			AddFolderItem(m_romFolders[c], folder);
 		m_romFolders[c]->setMaximumHeight(84);
 		connect(addBtn, &QPushButton::clicked, this,
 				[this, c]()
 				{
 					const QString dir = FilePicker::Folder(this, tr("ROM folder"));
 
-					if (!dir.isEmpty() && m_romFolders[c]->findItems(dir, Qt::MatchExactly).isEmpty())
-						m_romFolders[c]->addItem(dir);
+					if (!dir.isEmpty())
+						AddFolderItem(m_romFolders[c], dir);
 				});
 		connect(removeBtn, &QPushButton::clicked, this,
 				[this, c]() { qDeleteAll(m_romFolders[c]->selectedItems()); });
@@ -619,18 +631,37 @@ QWidget* SettingsDialog::BuildGeneralTab()
 						return;
 					if (!QDir(dir).exists() && !AndroidStorage::HasAllFilesAccess())
 						AndroidStorage::RequestAllFilesAccess();
-					if (m_romFolders[c]->findItems(dir, Qt::MatchExactly).isEmpty())
-						m_romFolders[c]->addItem(dir);
+					AddFolderItem(m_romFolders[c], dir);
 				});
 		buttons->addWidget(typeBtn);
 #else
 		buttons->addWidget(removeBtn);
 #endif
 		buttons->addStretch(1);
+#ifdef VDREAM_MOBILE_UI
+		/* the list under its label, the two buttons side by side under the list */
+		QVBoxLayout* column = new QVBoxLayout();
+		QHBoxLayout* pair	= new QHBoxLayout();
+
+		m_romFolders[c]->setMinimumHeight(64);
+		column->addWidget(m_romFolders[c]);
+		while (buttons->count() > 0)
+		{
+			QLayoutItem* item = buttons->takeAt(0);
+
+			if (item->widget())
+				pair->addWidget(item->widget(), 1);
+			delete item;
+		}
+		column->addLayout(pair);
+		romsForm->addRow(QString::fromUtf8(Console_Name(c)) + ":", column);
+		delete buttons;
+#else
 		QHBoxLayout* row = new QHBoxLayout();
 		row->addWidget(m_romFolders[c], 1);
 		row->addLayout(buttons);
 		romsForm->addRow(QString::fromUtf8(Console_Name(c)) + ":", row);
+#endif
 	}
 	m_recursive = new QCheckBox(tr("Look inside subfolders too"), roms);
 	m_recursive->setChecked(settings.RecursiveScan());
@@ -1767,7 +1798,7 @@ void SettingsDialog::OnApply()
 		QStringList folders;
 
 		for (int i = 0; i < m_romFolders[c]->count(); i++)
-			folders << m_romFolders[c]->item(i)->text();
+			folders << m_romFolders[c]->item(i)->data(Qt::UserRole).toString();
 		settings.SetRomFolders(c, folders);
 	}
 	settings.SetRecursiveScan(m_recursive->isChecked());

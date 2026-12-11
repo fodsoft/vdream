@@ -164,7 +164,7 @@ class PageLayer : public Layer
 
 		QToolButton* button = new QToolButton(m_bar);
 
-		button->setIcon(Mobile::Icon(Mobile::Glyph::Back, 26));
+		button->setIcon(Mobile::HeaderIcon(Mobile::Glyph::Back, 26));
 		button->setIconSize(QSize(26, 26));
 		button->setMinimumSize(48, 48);
 		button->setAccessibleName(QObject::tr("Back"));

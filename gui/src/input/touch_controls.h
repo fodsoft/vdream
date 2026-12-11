@@ -47,6 +47,9 @@ class TouchControls : public QWidget
 		return (m_mask);
 	}
 
+	/* With the free camera on, a finger that is not on a button moves the camera (one finger) or zooms it (two). */
+	void SetFreeCam(bool on);
+
 	void SetEditMode(bool edit);
 	bool EditMode() const
 	{
@@ -56,6 +59,8 @@ class TouchControls : public QWidget
   signals:
 	void MenuRequested();
 	void EditFinished();
+	void CameraDrag(const QPointF& delta); /* pixels */
+	void CameraZoom(qreal delta);		   /* pixels the two fingers moved apart (negative: together) */
 
   protected:
 	void paintEvent(QPaintEvent* event) override;
@@ -92,6 +97,7 @@ class TouchControls : public QWidget
 	QString Key(const Control& control, const char* field) const;
 	QRectF RectOf(const Control& control) const;
 	QPixmap Icon(const QString& name) const;
+	void DrawFallbackIcon(QPainter& painter, const QRectF& body, const QString& name, qreal fraction) const;
 	void DrawIcon(QPainter& painter, const QRectF& body, const QString& name, qreal fraction) const;
 	qreal Reference() const;
 	QPointF CentreOf(const Control& control) const;
@@ -117,6 +123,8 @@ class TouchControls : public QWidget
 	int m_stickId	  = -2;				/* finger that holds the joystick */
 	QPointF m_stickOffset;				/* knob position, -1..1 in both axes */
 	QVector<Control> m_controls;
+	bool m_freeCam = false;
+	QHash<int, QPointF> m_camPoints; /* fingers that move the camera */
 	QHash<int, QPointF> m_points; /* active fingers; the mouse is id -1 */
 	QVector<bool> m_menuHeld;
 	uint32_t m_mask		  = 0;

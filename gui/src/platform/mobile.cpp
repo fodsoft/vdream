@@ -16,6 +16,7 @@
 #include <QApplication>
 #include <QAbstractButton>
 #include <QCheckBox>
+#include <QTabBar>
 #include <QColorDialog>
 #include <QDialog>
 #include <QErrorMessage>
@@ -32,6 +33,7 @@
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QScrollArea>
+#include <QTransform>
 #include <QVBoxLayout>
 #include <QRadioButton>
 #include <QDir>
@@ -429,8 +431,25 @@ class Rewrap : public QObject
 		return (out + line);
 	}
 
+	void Hook()
+	{
+		for (QTabBar* bar : m_root->findChildren<QTabBar*>())
+		{
+			if (bar->property("vdHooked").toBool())
+				continue;
+			bar->setProperty("vdHooked", true);
+			connect(bar, &QTabBar::currentChanged, this,
+					[this]()
+					{
+						m_passes = 0;
+						Schedule();
+					});
+		}
+	}
+
 	void Schedule()
 	{
+		Hook();
 		if (m_pending)
 			return;
 		m_pending = true;
@@ -441,6 +460,21 @@ class Rewrap : public QObject
 							   /* the widths a label has depend on the texts above it: settle in a few passes */
 							   if (Run() && ++m_passes < 4)
 								   Schedule();
+							   else if (!m_late)
+							   {
+								   /* the pages are fitted a moment after they are shown: look once more when they have settled */
+								   m_late = true;
+								   QTimer::singleShot(150, this,
+													  [this]()
+													  {
+														  m_late = false;
+														  if (Run())
+														  {
+															  m_passes = 0;
+															  Schedule();
+														  }
+													  });
+							   }
 						   });
 	}
 
@@ -474,7 +508,7 @@ class Rewrap : public QObject
 			}
 
 			const int left	   = button->mapTo(limit, QPoint(0, 0)).x();
-			const int width	   = qMax(120, limit->width() - left - 22 - 12 - 24);
+			const int width	   = qMax(120, limit->width() - left - 22 - 12 - 40);
 			const QString text = Wrapped(full, button->fontMetrics(), width);
 
 			if (text != button->text())
@@ -513,6 +547,7 @@ class Rewrap : public QObject
 
 	QWidget* m_root;
 	bool m_pending = false;
+	bool m_late	   = false;
 	int m_passes   = 0;
 };
 
@@ -693,29 +728,37 @@ Colors Palette()
 {
 	Colors c;
 
+	/* V.Dream's own blues; the bar on top keeps the colour of the surfaces */
 	if (ThemeManager::IsDark())
 	{
-		c.bg		  = QColor("#101418");
-		c.surface	  = QColor("#1B2128");
-		c.raised	  = QColor("#27303A");
-		c.text		  = QColor("#ECEFF3");
-		c.muted		  = QColor("#9AA4B0");
-		c.accent	  = QColor("#4DA3FF");
-		c.accentText  = QColor("#06121F");
-		c.outline	  = QColor("#323C47");
+		c.bg		 = QColor("#101418");
+		c.surface	 = QColor("#1B2128");
+		c.raised	 = QColor("#27303A");
+		c.text		 = QColor("#ECEFF3");
+		c.muted		 = QColor("#9AA4B0");
+		c.accent	 = QColor("#4DA3FF");
+		c.accentText = QColor("#06121F");
+		c.outline	 = QColor("#323C47");
 	}
 	else
 	{
-		c.bg		  = QColor("#F3F5F8");
-		c.surface	  = QColor("#FFFFFF");
-		c.raised	  = QColor("#E8ECF1");
-		c.text		  = QColor("#14181D");
-		c.muted		  = QColor("#5C6773");
-		c.accent	  = QColor("#0066D6");
-		c.accentText  = QColor("#FFFFFF");
-		c.outline	  = QColor("#D3D9E1");
+		c.bg		 = QColor("#F3F5F8");
+		c.surface	 = QColor("#FFFFFF");
+		c.raised	 = QColor("#E8ECF1");
+		c.text		 = QColor("#14181D");
+		c.muted		 = QColor("#5C6773");
+		c.accent	 = QColor("#0066D6");
+		c.accentText = QColor("#FFFFFF");
+		c.outline	 = QColor("#D3D9E1");
 	}
+	c.header	 = c.surface;
+	c.headerText = c.text;
 	return (c);
+}
+
+QIcon HeaderIcon(Glyph glyph, int size)
+{
+	return (Icon(glyph, Palette().headerText, size));
 }
 
 /* Every glyph is drawn on a 24 x 24 grid. */
@@ -872,6 +915,8 @@ QString Stylesheet()
 	text.replace(QStringLiteral("@accentText@"), c.accentText.name());
 	text.replace(QStringLiteral("@accent@"), c.accent.name());
 	text.replace(QStringLiteral("@outline@"), c.outline.name());
+	text.replace(QStringLiteral("@headerText@"), c.headerText.name());
+	text.replace(QStringLiteral("@header@"), c.header.name());
 
 	/* the tick of a checked box: a style sheet can only show an image from a file, so it is drawn once into the cache */
 	const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/ui");
@@ -880,6 +925,17 @@ QString Stylesheet()
 	if (!QFile::exists(tick) && QDir().mkpath(folder))
 		Icon(Glyph::Check, c.accentText, 44).pixmap(44, 44).save(tick, "PNG");
 	text.replace(QStringLiteral("@check@"), tick);
+
+	/* the arrow of a combo box: the chevron turned to point down, drawn once into the cache as well */
+	const QString arrow = folder + QStringLiteral("/down_%1.png").arg(c.muted.name().mid(1));
+
+	if (!QFile::exists(arrow) && QDir().mkpath(folder))
+	{
+		const QPixmap chevron = Icon(Glyph::Chevron, c.muted, 44).pixmap(44, 44);
+
+		chevron.transformed(QTransform().rotate(90), Qt::SmoothTransformation).save(arrow, "PNG");
+	}
+	text.replace(QStringLiteral("@down@"), arrow);
 	return (text);
 }
 
@@ -957,6 +1013,92 @@ void SystemBars()
 			env.checkAndClearExceptions();
 		});
 #endif
+}
+
+namespace
+{
+/* The scroll area of VerticalScroll: it sizes its content itself, as wide as the viewport, as tall as needed. */
+class FitScrollArea : public QScrollArea
+{
+  public:
+	explicit FitScrollArea(QWidget* parent) : QScrollArea(parent)
+	{
+		setFrameShape(QFrame::NoFrame);
+		setWidgetResizable(false);
+		setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		viewport()->installEventFilter(this);
+	}
+
+	void Hold(QWidget* content)
+	{
+		setWidget(content);
+		content->installEventFilter(this);
+		Fit();
+	}
+
+  protected:
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		if (watched == viewport() && event->type() == QEvent::Resize)
+			Fit();
+		else if (watched == widget() && event->type() == QEvent::LayoutRequest && !m_fitting)
+			QTimer::singleShot(0, this, [this]() { Fit(); });
+		return (QScrollArea::eventFilter(watched, event));
+	}
+
+  private:
+	void Fit()
+	{
+		QWidget* content = widget();
+
+		if (!content || viewport()->width() <= 0)
+			return;
+
+		const int width = viewport()->width();
+		int need		= content->minimumSizeHint().height();
+
+		if (content->layout() && content->layout()->hasHeightForWidth())
+			need = qMax(need, content->layout()->totalHeightForWidth(width));
+		m_fitting = true;
+		content->resize(width, qMax(viewport()->height(), need + 16));
+		if (content->layout())
+			content->layout()->activate();
+		m_fitting = false;
+		/* texts that wrap settle their height one pass after the width is known */
+		if (!m_again)
+		{
+			m_again = true;
+			QTimer::singleShot(60, this,
+							   [this]()
+							   {
+								   Fit();
+								   m_again = false;
+							   });
+		}
+	}
+
+	bool m_again = false;
+
+	bool m_fitting = false;
+};
+} // namespace
+
+QScrollArea* VerticalScroll(QWidget* content, QWidget* parent)
+{
+	FitScrollArea* area = new FitScrollArea(parent);
+
+	/* a little air at the sides, so nothing touches the edge of the screen */
+	QWidget* holder	 = new QWidget;
+	QVBoxLayout* box = new QVBoxLayout(holder);
+
+	box->setContentsMargins(12, 6, 12, 6);
+	box->setSpacing(0);
+	box->addWidget(content);
+	/* a page that was waiting in a stack was hidden: it is the content of the scroll area now */
+	content->setVisible(true);
+	area->Hold(holder);
+	Touch(area);
+	return (area);
 }
 
 void Touch(QAbstractScrollArea* area)

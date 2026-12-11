@@ -11,6 +11,7 @@ QLabel {
 	background: transparent;
 }
 QLabel#MobileTitle {
+	color: @headerText@;
 	font-size: 20px;
 	font-weight: 700;
 }
@@ -68,6 +69,16 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {
 	selection-background-color: @accent@;
 	selection-color: @accentText@;
 }
+QComboBox::drop-down {
+	border: none;
+	background: transparent;
+	width: 30px;
+}
+QComboBox::down-arrow {
+	image: url(@down@);
+	width: 16px;
+	height: 16px;
+}
 QComboBox QAbstractItemView {
 	background: @surface@;
 	border: 1px solid @outline@;
@@ -105,19 +116,28 @@ QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {
 	border-color: @outline@;
 }
 QGroupBox {
-	background: @surface@;
+	background: @raised@;
 	border: none;
-	border-radius: 14px;
-	margin-top: 26px;
-	padding: 16px 12px 12px 12px;
-	font-weight: 700;
+	border-radius: 18px;
+	margin-top: 34px;
+	padding: 14px 14px 12px 14px;
+	font-weight: 600;
 }
 QGroupBox::title {
 	subcontrol-origin: margin;
 	subcontrol-position: top left;
-	left: 6px;
+	left: 14px;
+	top: 6px;
 	padding: 0 4px;
-	color: @muted@;
+	color: @accent@;
+	font-size: 14px;
+	font-weight: 700;
+}
+QGroupBox QPushButton {
+	background: @surface@;
+}
+QGroupBox QPushButton:pressed {
+	background: @outline@;
 }
 QSlider::groove:horizontal {
 	height: 6px;
@@ -156,6 +176,24 @@ QListWidget::item {
 QListWidget::item:selected {
 	background: @accent@;
 	color: @accentText@;
+}
+QListWidget#MobileSections {
+	background: transparent;
+	border: none;
+	padding: 8px 12px;
+}
+QListWidget#MobileSections::item {
+	background: @raised@;
+	color: @text@;
+	border-radius: 18px;
+	margin: 5px 0;
+	padding: 14px 18px;
+	font-size: 16px;
+	font-weight: 600;
+}
+QListWidget#MobileSections::item:selected {
+	background: @raised@;
+	color: @text@;
 }
 QListView#GameList {
 	background: @bg@;
@@ -266,8 +304,14 @@ QToolTip {
 
 /* ---- the shell: top bar, bottom navigation ---- */
 QWidget#MobileTopBar {
-	background: @surface@;
+	background: @header@;
 	border-bottom: 1px solid @outline@;
+}
+QWidget#MobileTopBar QLabel {
+	color: @headerText@;
+}
+QWidget#MobileTopBar QToolButton:pressed {
+	background: @raised@;
 }
 QWidget#SystemSelectorBar {
 	background: @surface@;

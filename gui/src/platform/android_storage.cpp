@@ -5,6 +5,8 @@
 #include <QCoreApplication>
 #include "app_paths.h"
 #include <QDir>
+#include <QDirIterator>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -89,6 +91,19 @@ bool StartSettingsScreen(const QString& action, const QString& package)
 		return (false);
 	activity.callMethod<void>("startActivity", "(Landroid/content/Intent;)V", intent.object());
 	return (true);
+}
+
+QJniObject ParseUri(const QString& text)
+{
+	const QJniObject string = QJniObject::fromString(text);
+
+	return (QJniObject::callStaticObjectMethod("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;",
+											   string.object<jstring>()));
+}
+
+QJniObject Resolver()
+{
+	return (Activity().callObjectMethod("getContentResolver", "()Landroid/content/ContentResolver;"));
 }
 } // namespace
 #endif
@@ -265,6 +280,166 @@ QString TakeIntentFile()
 #endif
 }
 
+bool IsContent(const QString& location)
+{
+	return (location.startsWith(QLatin1String("content://")));
+}
+
+void KeepAccess(const QString& location)
+{
+#ifdef Q_OS_ANDROID
+	if (!IsContent(location))
+		return;
+
+	const QJniObject uri = ParseUri(location);
+
+	/* 1 = FLAG_GRANT_READ_URI_PERMISSION; refused (and ignored) when the picker did not offer it to keep */
+	Resolver().callMethod<void>("takePersistableUriPermission", "(Landroid/net/Uri;I)V", uri.object(), jint(1));
+	QJniEnvironment().checkAndClearExceptions();
+#else
+	Q_UNUSED(location);
+#endif
+}
+
+QString Usable(const QString& location)
+{
+	if (!IsContent(location))
+		return (location);
+
+	const QString path = ToPath(location);
+
+	if (IsContent(path))
+		return (location);
+
+	const QFileInfo info(path);
+
+	/* a folder the system lists as empty is also one it hides: the other way is tried */
+	if (info.isDir() && info.isReadable() && QDirIterator(path, QDir::AllEntries | QDir::NoDotAndDotDot).hasNext())
+		return (path);
+	return (location);
+}
+
+QString DisplayName(const QString& location)
+{
+	if (!IsContent(location))
+		return (location);
+
+	const DocumentIds ids = ParseIds(QUrl(location));
+	const QString id	  = !ids.document.isEmpty() ? ids.document : ids.tree;
+	const int colon		  = id.indexOf(QLatin1Char(':'));
+
+	if (colon < 0)
+		return (id.isEmpty() ? location : id);
+	return (id.left(colon) + QLatin1String(": ") + id.mid(colon + 1));
+}
+
+QList<Document> ListTree(const QString& tree, bool recursive, const QStringList& suffixes,
+						 const std::function<bool()>& cancelled)
+{
+	QList<Document> out;
+#ifdef Q_OS_ANDROID
+	constexpr int kMaxDepth = 6;
+	const QJniObject resolver = Resolver();
+	const QJniObject treeUri  = ParseUri(tree);
+
+	if (!resolver.isValid() || !treeUri.isValid())
+		return (out);
+
+	QJniEnvironment env;
+	const QJniObject rootId = QJniObject::callStaticObjectMethod("android/provider/DocumentsContract",
+																 "getTreeDocumentId",
+																 "(Landroid/net/Uri;)Ljava/lang/String;",
+																 treeUri.object());
+
+	if (env.checkAndClearExceptions() || !rootId.isValid())
+		return (out);
+
+	/* document_id, _display_name, mime_type, _size */
+	const char* columns[]	= {"document_id", "_display_name", "mime_type", "_size"};
+	const jclass stringClass = env.findClass("java/lang/String");
+	jobjectArray projection	= env->NewObjectArray(4, stringClass, nullptr);
+
+	for (jsize i = 0; i < 4; i++)
+	{
+		jstring column = env->NewStringUTF(columns[i]);
+
+		env->SetObjectArrayElement(projection, i, column);
+		env->DeleteLocalRef(column);
+	}
+
+	QList<QPair<QString, int>> queue;
+
+	queue.append(qMakePair(rootId.toString(), 0));
+	while (!queue.isEmpty() && !(cancelled && cancelled()))
+	{
+		const QPair<QString, int> folder = queue.takeFirst();
+		const QJniObject parentId		 = QJniObject::fromString(folder.first);
+		const QJniObject children		 = QJniObject::callStaticObjectMethod(
+			  "android/provider/DocumentsContract", "buildChildDocumentsUriUsingTree",
+			  "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;", treeUri.object(), parentId.object<jstring>());
+		const QJniObject cursor = resolver.callObjectMethod(
+			"query",
+			"(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)"
+			"Landroid/database/Cursor;",
+			children.object(), projection, static_cast<jstring>(nullptr), static_cast<jobjectArray>(nullptr),
+			static_cast<jstring>(nullptr));
+
+		if (env.checkAndClearExceptions() || !cursor.isValid())
+			continue;
+
+		while (cursor.callMethod<jboolean>("moveToNext", "()Z"))
+		{
+			const QString id   = cursor.callObjectMethod("getString", "(I)Ljava/lang/String;", jint(0)).toString();
+			const QString name = cursor.callObjectMethod("getString", "(I)Ljava/lang/String;", jint(1)).toString();
+			const QString mime = cursor.callObjectMethod("getString", "(I)Ljava/lang/String;", jint(2)).toString();
+
+			if (id.isEmpty() || name.isEmpty() || name.startsWith(QLatin1Char('.')))
+				continue;
+			if (mime == QLatin1String("vnd.android.document/directory"))
+			{
+				if (recursive && folder.second < kMaxDepth)
+					queue.append(qMakePair(id, folder.second + 1));
+				continue;
+			}
+
+			const QString lower = name.toLower();
+			bool wanted			= false;
+
+			for (const QString& suffix : suffixes)
+				if (lower.endsWith(QLatin1Char('.') + suffix))
+				{
+					wanted = true;
+					break;
+				}
+			if (!wanted)
+				continue;
+
+			const QJniObject idText = QJniObject::fromString(id);
+			const QJniObject uri	= QJniObject::callStaticObjectMethod(
+				  "android/provider/DocumentsContract", "buildDocumentUriUsingTree",
+				  "(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;", treeUri.object(), idText.object<jstring>());
+			Document document;
+
+			document.name = name;
+			document.uri  = uri.isValid() ? uri.callObjectMethod("toString", "()Ljava/lang/String;").toString()
+										  : QString();
+			document.size = cursor.callMethod<jlong>("getLong", "(I)J", jint(3));
+			if (!document.uri.isEmpty())
+				out.append(document);
+		}
+		cursor.callMethod<void>("close", "()V");
+		env.checkAndClearExceptions();
+	}
+	env->DeleteLocalRef(projection);
+#else
+	Q_UNUSED(tree);
+	Q_UNUSED(recursive);
+	Q_UNUSED(suffixes);
+	Q_UNUSED(cancelled);
+#endif
+	return (out);
+}
+
 bool CanRead(const QString& path)
 {
 	if (path.isEmpty() || path.startsWith(QLatin1String("content://")))
@@ -287,49 +462,26 @@ QString Describe(const QString& path)
 					 mounts.isEmpty() ? QObject::tr("(none visible)") : mounts.join(QLatin1String(", "))));
 }
 
-QString ToLocalFile(const QString& asked, const std::function<bool(int)>& progress, bool keep)
+namespace
 {
-	/* a file:// address is a plain path */
-	const QUrl asUrl(asked);
-	const QString location = asUrl.isLocalFile() ? asUrl.toLocalFile() : asked;
-	const QString path	   = ToPath(location);
-
-	if (!path.startsWith(QLatin1String("content://")) && CanRead(path))
-		return (path);
-	if (!location.startsWith(QLatin1String("content://")))
-		return (QString());
-
-	QFile in(location);
+/* Copies a document into `target`, reporting the share of it between `from` and `to` percent. Files that are
+ * already there with the same size are kept: a disc image takes a while. */
+bool CopyDocument(const QString& source, const QString& target, const std::function<bool(int)>& progress, int from,
+				  int to)
+{
+	QFile in(source);
 
 	if (!in.open(QIODevice::ReadOnly))
-		return (QString());
-
-	/* the display name decides the extension, which is how the core tells a disc from a cartridge */
-	QString name = QUrl(location).fileName();
-
-	if (!name.contains(QLatin1Char('.')))
-		name = QFileInfo(location).fileName();
-	name.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|%]")), QStringLiteral("_"));
-	if (name.isEmpty())
-		name = QStringLiteral("game");
-	if (!name.contains(QLatin1Char('.')))
-		name += QStringLiteral(".bin");
-
-	const QString folder = AppPaths::DataDir() + (keep ? QStringLiteral("/files") : QStringLiteral("/imports"));
-	const QString target = folder + QLatin1Char('/') + name;
-
-	QDir().mkpath(folder);
-	/* a throw-away copy: only the last file opened this way is kept */
-	if (!keep)
-		for (const QFileInfo& old : QDir(folder).entryInfoList(QDir::Files))
-			QFile::remove(old.absoluteFilePath());
+		return (false);
+	if (QFileInfo(target).isFile() && QFileInfo(target).size() == in.size() && in.size() > 0)
+		return (true);
 
 	/* written beside the target and renamed at the end, so that a cancelled or failed copy leaves the old one */
 	const QString partial = target + QStringLiteral(".part");
 	QFile out(partial);
 
 	if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
-		return (QString());
+		return (false);
 
 	const qint64 total = in.size();
 	qint64 done		   = 0;
@@ -341,14 +493,14 @@ QString ToLocalFile(const QString& asked, const std::function<bool(int)>& progre
 		{
 			out.close();
 			QFile::remove(partial);
-			return (QString());
+			return (false);
 		}
 		done += chunk.size();
-		if (progress && !progress(total > 0 ? int(done * 100 / total) : 0))
+		if (progress && !progress(from + (total > 0 ? int((to - from) * done / total) : 0)))
 		{
 			out.close();
 			QFile::remove(partial);
-			return (QString());
+			return (false);
 		}
 	}
 	out.close();
@@ -356,7 +508,117 @@ QString ToLocalFile(const QString& asked, const std::function<bool(int)>& progre
 	if (!QFile::rename(partial, target))
 	{
 		QFile::remove(partial);
+		return (false);
+	}
+	return (true);
+}
+
+/* The document next to `location` with another name (the .bin a .cue sheet names). Documents of the storage have
+ * ids that are paths, so a neighbour is the id of the folder plus the name. */
+QString Neighbour(const QString& location, const QString& name)
+{
+	const QUrl url(location);
+	const DocumentIds ids = ParseIds(url);
+
+	if (ids.tree.isEmpty() || ids.document.isEmpty())
 		return (QString());
+
+	const int slash = ids.document.lastIndexOf(QLatin1Char('/'));
+	const int colon = ids.document.indexOf(QLatin1Char(':'));
+	const QString id = slash >= 0 ? ids.document.left(slash + 1) + name
+								  : (colon >= 0 ? ids.document.left(colon + 1) + name : QString());
+
+	if (id.isEmpty())
+		return (QString());
+	return (QStringLiteral("content://") + url.host() + QStringLiteral("/tree/") +
+			QString::fromLatin1(QUrl::toPercentEncoding(ids.tree)) + QStringLiteral("/document/") +
+			QString::fromLatin1(QUrl::toPercentEncoding(id)));
+}
+
+QString SafeName(const QString& location)
+{
+	QString name = QUrl(location).fileName();
+
+	if (!name.contains(QLatin1Char('.')))
+		name = QFileInfo(location).fileName();
+	name.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|%]")), QStringLiteral("_"));
+	if (name.isEmpty())
+		name = QStringLiteral("game");
+	if (!name.contains(QLatin1Char('.')))
+		name += QStringLiteral(".bin");
+	return (name);
+}
+} // namespace
+
+QString ToLocalFile(const QString& asked, const std::function<bool(int)>& progress, bool keep)
+{
+	/* a file:// address is a plain path */
+	const QUrl asUrl(asked);
+	const QString location = asUrl.isLocalFile() ? asUrl.toLocalFile() : asked;
+	const QString path	   = ToPath(location);
+
+	if (!IsContent(path) && CanRead(path))
+		return (path);
+	if (!IsContent(location))
+		return (QString());
+
+	const QString name = SafeName(location);
+	QString folder;
+
+	if (keep)
+		folder = AppPaths::DataDir() + QStringLiteral("/files");
+	else
+	{
+		/* a throw-away copy: one folder per document, and only the last one is kept (the copy of a disc is reused
+		 * when the same game is started again) */
+		const QString key = QString::fromLatin1(QCryptographicHash::hash(location.toUtf8(), QCryptographicHash::Sha1).toHex().left(12));
+		const QString imports = AppPaths::DataDir() + QStringLiteral("/imports");
+
+		for (const QFileInfo& old : QDir(imports).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+			if (old.fileName() != key)
+				QDir(old.absoluteFilePath()).removeRecursively();
+		for (const QFileInfo& old : QDir(imports).entryInfoList(QDir::Files))
+			QFile::remove(old.absoluteFilePath());
+		folder = imports + QLatin1Char('/') + key;
+	}
+	QDir().mkpath(folder);
+
+	const QString target = folder + QLatin1Char('/') + name;
+	const bool isCue	 = name.endsWith(QLatin1String(".cue"), Qt::CaseInsensitive);
+
+	if (!CopyDocument(location, target, isCue ? nullptr : progress, 0, 100))
+		return (QString());
+	if (!isCue)
+		return (target);
+
+	/* a .cue sheet is nothing without the files it names, which sit beside it */
+	QFile sheet(target);
+	QStringList names;
+
+	if (sheet.open(QIODevice::ReadOnly))
+	{
+		const QString text = QString::fromUtf8(sheet.readAll());
+		QRegularExpression reference(QStringLiteral("^\\s*FILE\\s+(?:\"([^\"]+)\"|(\\S+))"),
+									 QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
+		QRegularExpressionMatchIterator matches = reference.globalMatch(text);
+
+		while (matches.hasNext())
+		{
+			const QRegularExpressionMatch match = matches.next();
+			const QString file = QFileInfo(match.captured(1).isEmpty() ? match.captured(2) : match.captured(1)).fileName();
+
+			if (!file.isEmpty() && !names.contains(file))
+				names << file;
+		}
+	}
+	for (int i = 0; i < names.size(); i++)
+	{
+		const QString neighbour = Neighbour(location, names.at(i));
+
+		if (neighbour.isEmpty() ||
+			!CopyDocument(neighbour, folder + QLatin1Char('/') + names.at(i), progress, i * 100 / names.size(),
+						  (i + 1) * 100 / names.size()))
+			return (QString());
 	}
 	return (target);
 }

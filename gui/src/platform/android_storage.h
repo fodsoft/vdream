@@ -45,6 +45,33 @@ QString TakeIntentFile();
  * a throw-away one, and only the last of them is kept. */
 QString ToLocalFile(const QString& location, const std::function<bool(int)>& progress = nullptr, bool keep = false);
 
+/* A folder or file the system's picker answered with (content://...), as opposed to a path. */
+bool IsContent(const QString& location);
+
+/* Asks Android to remember the access to a picked folder or file after the program is closed. */
+void KeepAccess(const QString& location);
+
+/* The path of a picked folder when this program can really read it; otherwise the content:// address itself, which
+ * ListTree and ToLocalFile read through Android (the drive may not be visible as a path: it was plugged in after the
+ * program started, or the system shows it only to the picker). Anything that is not content:// comes back as it was. */
+QString Usable(const QString& location);
+
+/* A short readable name of a content:// address, for lists: "AC78-A4AE: emu/roms/VSmile". */
+QString DisplayName(const QString& location);
+
+struct Document
+{
+	QString name; /* with extension */
+	QString uri;  /* content://..., what ToLocalFile reads */
+	qint64 size = 0;
+};
+
+/* The files of a picked folder (and of its subfolders when `recursive`) whose name ends in one of `suffixes`
+ * ("bin", "tar.gz"; lower case), listed through Android. `cancelled` is asked between folders. Empty on every
+ * system but Android. */
+QList<Document> ListTree(const QString& tree, bool recursive, const QStringList& suffixes,
+						 const std::function<bool()>& cancelled = nullptr);
+
 /* True when the program can open this path for reading. */
 bool CanRead(const QString& path);
 

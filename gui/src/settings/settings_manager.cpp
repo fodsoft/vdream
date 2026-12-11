@@ -38,10 +38,10 @@ QStringList SettingsManager::RomFolders(Console console) const
 	folders.removeAll(QString());
 	if (folders.isEmpty())
 		folders << m_settings.value("Paths/RomFolder." + key, fallback).toString();
-	/* A folder picked with the system's file chooser is saved as a content:// address (older versions
-	 * did this); it is the same folder as a path, which is what the core and the scanner read. */
+	/* A folder picked with the system's file chooser is saved as a content:// address: it is read as the path
+	 * of the same folder when the program can see that path, and through Android when it cannot. */
 	for (QString& folder : folders)
-		folder = AndroidStorage::ToPath(folder);
+		folder = AndroidStorage::Usable(folder);
 	return (folders);
 }
 

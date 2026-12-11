@@ -454,7 +454,7 @@ void MainWindow::BuildMobileBar(QWidget* parent, QVBoxLayout* layout)
 	{
 		QToolButton* button = new QToolButton(bar);
 
-		button->setIcon(Mobile::Icon(glyph, 26));
+		button->setIcon(Mobile::HeaderIcon(glyph, 26));
 		button->setIconSize(QSize(26, 26));
 		button->setToolTip(tip);
 		button->setAccessibleName(tip);
@@ -627,7 +627,12 @@ void MainWindow::OnLibrarySelectionChanged(Console console)
 
 void MainWindow::OnGameLaunchRequested(const QString& filePath, Console console)
 {
-	m_coreBridge->LaunchGame(console, filePath, this);
+	/* a game of a folder that Android only lists (content://) is copied to the program's folder first */
+	const QString path = AndroidStorage::IsContent(filePath) ? FilePicker::Resolve(this, filePath) : filePath;
+
+	if (path.isEmpty())
+		return;
+	m_coreBridge->LaunchGame(console, path, this);
 }
 
 void MainWindow::LaunchFromOptions(const LaunchOptions& options)

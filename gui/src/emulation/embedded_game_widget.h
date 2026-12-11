@@ -12,6 +12,7 @@
 #include <QPixmap>
 #include <QPoint>
 #include <QString>
+#include <QTimer>
 #include <QVector>
 #include <QRect>
 #include <QWidget>
@@ -139,6 +140,8 @@ class EmbeddedGameWidget : public QWidget
 	void DrawGame(class QPainter& painter);
 	void DrawQuickMenu(class QPainter& painter);
 	void LayoutMenu();
+	void ScrollMenu(int offset);
+	void ShowFocusedRow();
 	void RefreshMenuCover();
 	void AddMenuItem(const QString& label, const QString& value, std::function<void(int)> action, bool cycles = false);
 	void BuildMainPage();
@@ -177,6 +180,14 @@ class EmbeddedGameWidget : public QWidget
 	QVector<MenuItem> m_menu;
 	int m_menuFocus = 0;
 	int m_menuScroll	   = 0;
+	/* a finger on the menu: a drag scrolls the list, a tap that did not move picks the row it is on */
+	QPoint m_menuPress;
+	int m_menuPressRow		= -1;
+	int m_menuPressScroll	= 0;
+	bool m_menuDragging		= false;
+	double m_menuVelocity	= 0.0; /* pixels per second, for the glide after a fling */
+	QElapsedTimer m_menuMoveClock;
+	QTimer* m_menuGlide = nullptr;
 	bool m_menuCoverIsIcon = false;
 	QRect m_menuHeader, m_menuList, m_menuFooter;
 	QPixmap m_menuCover; /* cover art or the console's picture, already scaled */

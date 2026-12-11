@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 FODSOFT. Neo Fodere de Frutos
 // SPDX-License-Identifier: GPL-3.0+
 
+#include <QLineF>
 #include "touch_controls.h"
 #include "app_paths.h"
 #include "settings/settings_manager.h"
@@ -293,10 +294,79 @@ QPixmap TouchControls::Icon(const QString& name) const
 	if (found != m_icons.constEnd())
 		return (*found);
 
-	const QPixmap pixmap(":/touch/" + name + ".png");
+	/* compiled into the program; the folder of the assets and the copy of it in the Android package are tried too,
+	 * and the glyph is drawn by DrawIcon when none of them has it */
+	QPixmap pixmap(":/touch/" + name + ".png");
 
+	if (pixmap.isNull())
+		pixmap = QPixmap(":/assets/mobile/touch/" + name + ".png");
+	if (pixmap.isNull())
+		pixmap = QPixmap(AppPaths::AssetDir() + "/mobile/touch/" + name + ".png");
 	m_icons.insert(name, pixmap);
 	return (pixmap);
+}
+
+/* The same glyphs, drawn with lines, for when the pictures cannot be loaded */
+void TouchControls::DrawFallbackIcon(QPainter& painter, const QRectF& body, const QString& name, qreal fraction) const
+{
+	const qreal side = qMin(body.width(), body.height()) * fraction;
+	const QRectF r(body.center().x() - side / 2, body.center().y() - side / 2, side, side);
+	QPen pen(Qt::white, qMax(1.5, side * 0.12), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+
+	painter.save();
+	painter.setRenderHint(QPainter::Antialiasing);
+	painter.setPen(pen);
+	painter.setBrush(Qt::NoBrush);
+	if (name == QLatin1String("exit_button"))
+	{
+		/* a door with an arrow going out */
+		painter.drawLine(QPointF(r.left() + r.width() * 0.1, r.top()), QPointF(r.left() + r.width() * 0.1, r.bottom()));
+		painter.drawLine(QPointF(r.left() + r.width() * 0.1, r.top()), QPointF(r.left() + r.width() * 0.55, r.top()));
+		painter.drawLine(QPointF(r.left() + r.width() * 0.1, r.bottom()), QPointF(r.left() + r.width() * 0.55, r.bottom()));
+		painter.drawLine(QPointF(r.left() + r.width() * 0.35, r.center().y()), QPointF(r.right(), r.center().y()));
+		painter.drawLine(QPointF(r.right() - r.width() * 0.22, r.center().y() - r.height() * 0.2), QPointF(r.right(), r.center().y()));
+		painter.drawLine(QPointF(r.right() - r.width() * 0.22, r.center().y() + r.height() * 0.2), QPointF(r.right(), r.center().y()));
+	}
+	else if (name == QLatin1String("help_button"))
+	{
+		QFont font = painter.font();
+
+		font.setBold(true);
+		font.setPixelSize(qMax(8, int(side)));
+		painter.setFont(font);
+		painter.drawText(r, Qt::AlignCenter, QStringLiteral("?"));
+	}
+	else if (name == QLatin1String("menu_button"))
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			const qreal y = r.top() + r.height() * (0.2 + i * 0.3);
+
+			painter.drawLine(QPointF(r.left() + r.width() * 0.1, y), QPointF(r.right() - r.width() * 0.1, y));
+		}
+	}
+	else if (name == QLatin1String("abc_button"))
+	{
+		QFont font = painter.font();
+
+		font.setBold(true);
+		font.setPixelSize(qMax(8, int(side * 0.62)));
+		painter.setFont(font);
+		painter.drawText(r, Qt::AlignCenter, QStringLiteral("ABC"));
+	}
+	else
+	{
+		/* the cloud: three round bumps over a flat base */
+		QPainterPath cloud;
+
+		cloud.moveTo(r.left() + r.width() * 0.18, r.bottom() - r.height() * 0.22);
+		cloud.arcTo(QRectF(r.left(), r.top() + r.height() * 0.38, r.width() * 0.4, r.height() * 0.4), 270, -180);
+		cloud.arcTo(QRectF(r.left() + r.width() * 0.2, r.top() + r.height() * 0.1, r.width() * 0.5, r.height() * 0.5), 180, -170);
+		cloud.arcTo(QRectF(r.left() + r.width() * 0.52, r.top() + r.height() * 0.3, r.width() * 0.4, r.height() * 0.48), 100, -190);
+		cloud.closeSubpath();
+		painter.drawPath(cloud);
+	}
+	painter.restore();
 }
 
 /* The glyph, white, centred on a button and fitted into `fraction` of its width and height */
@@ -305,7 +375,10 @@ void TouchControls::DrawIcon(QPainter& painter, const QRectF& body, const QStrin
 	const QPixmap glyph = Icon(name);
 
 	if (glyph.isNull())
+	{
+		DrawFallbackIcon(painter, body, name, fraction);
 		return;
+	}
 
 	const qreal k = qMin(body.width() * fraction / glyph.width(), body.height() * fraction / glyph.height());
 	const qreal w = glyph.width() * k;
@@ -425,6 +498,11 @@ void TouchControls::PointerDown(int id, const QPointF& point)
 		update();
 		return;
 	}
+	if (m_freeCam && ControlAt(point) < 0)
+	{
+		m_camPoints.insert(id, point);
+		return;
+	}
 	m_points.insert(id, point);
 	if (m_joystick && m_stickId == -2)
 	{
@@ -450,6 +528,28 @@ void TouchControls::PointerMove(int id, const QPointF& point)
 		}
 		return;
 	}
+	if (m_camPoints.contains(id))
+	{
+		const QPointF before = m_camPoints.value(id);
+
+		if (m_camPoints.size() == 1)
+			emit CameraDrag(point - before);
+		else
+		{
+			/* the distance to the other finger before and after */
+			QPointF other = before;
+
+			for (auto it = m_camPoints.constBegin(); it != m_camPoints.constEnd(); ++it)
+				if (it.key() != id)
+					other = it.value();
+
+			auto distance = [&other](const QPointF& a) { return (QLineF(a, other).length()); };
+
+			emit CameraZoom(distance(point) - distance(before));
+		}
+		m_camPoints[id] = point;
+		return;
+	}
 	if (m_points.contains(id))
 	{
 		m_points[id] = point;
@@ -469,9 +569,17 @@ void TouchControls::PointerUp(int id)
 		}
 		return;
 	}
+	if (m_camPoints.remove(id))
+		return;
 	m_points.remove(id);
 	UpdateMask();
 	update();
+}
+
+void TouchControls::SetFreeCam(bool on)
+{
+	m_freeCam = on;
+	m_camPoints.clear();
 }
 
 bool TouchControls::event(QEvent* e)

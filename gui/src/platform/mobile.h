@@ -11,6 +11,7 @@
 #include <functional>
 
 class QAbstractScrollArea;
+class QScrollArea;
 class QWidget;
 
 /* What the phone version of the interface is made of: the colours, the vector icons (drawn in code, so they
@@ -31,6 +32,7 @@ constexpr bool Enabled()
 struct Colors
 {
 	QColor bg, surface, raised, text, muted, accent, accentText, outline;
+	QColor header, headerText; /* the bar on top of every page */
 };
 /* The light or the dark set, following the theme the user picked. */
 Colors Palette();
@@ -55,6 +57,8 @@ enum class Glyph
 QIcon Icon(Glyph glyph, const QColor& color, int size = 24);
 /* In the text colour of the current theme. */
 QIcon Icon(Glyph glyph, int size = 24);
+/* The glyph in the colour of the text of a page's top bar. */
+QIcon HeaderIcon(Glyph glyph, int size = 24);
 
 /* The style sheet of the phone look, with the colours of Palette() filled in. */
 QString Stylesheet();
@@ -78,6 +82,10 @@ void Sheet(QWidget* from, const QString& title, const QList<SheetItem>& items);
 
 /* Finger scrolling for a list, table or text. */
 void Touch(QAbstractScrollArea* area);
+
+/* A page that scrolls up and down only: its content is always as wide as the screen (a form drawn for a desktop
+ * asks for more, which would push the right side out of reach) and as tall as it needs. */
+QScrollArea* VerticalScroll(QWidget* content, QWidget* parent = nullptr);
 /* Makes a dialog built for the desktop usable on a narrow screen: labels above their fields, fields that can
  * shrink, finger scrolling everywhere. */
 void Adapt(QWidget* root);
